@@ -2,18 +2,24 @@ import SVGatorPlayer from "@svgator/react-native";
 // @ts-ignore
 import React, {
   forwardRef,
-  useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
-  useState,
 } from "react";
 import WebView from "react-native-webview";
 
 const VideoPlayer = forwardRef(
   // @ts-ignore
-  ({ onAnimationComplete, svgContent, ...props }, ref) => {
+  ({ onAnimationComplete, svgContent, playing, ...props }, ref) => {
     const webViewRef = useRef(null);
-    const [isWebViewReady, setIsWebViewReady] = useState(false);
+    // Each slide is a new page. Until it has loaded, injected code would run
+    // in the previous slide's page, so commands are dropped and onLoadEnd
+    // starts the new page instead.
+    const isPageLoadedRef = useRef(false);
+
+    useLayoutEffect(() => {
+      isPageLoadedRef.current = false;
+    }, [svgContent]);
 
     // Debug the wrapping process
     console.log("=== WRAPPING DEBUG ===");
@@ -39,7 +45,7 @@ const VideoPlayer = forwardRef(
 
     // @ts-ignore
     const injectJavaScript = (code) => {
-      if (isWebViewReady) {
+      if (isPageLoadedRef.current) {
         // @ts-ignore
         webViewRef.current?.injectJavaScript(`
           (function() {
@@ -52,6 +58,30 @@ const VideoPlayer = forwardRef(
           true;
         `);
       }
+    };
+
+    const restart = () => {
+      console.log("=== RESTART METHOD CALLED ===");
+      injectJavaScript(`
+        console.log('--- RESTART DEBUG START ---');
+        const svg = document.querySelector('svg');
+
+        if (!svg) {
+          console.error('SVG element not found');
+          return;
+        }
+
+        if (!svg.svgatorPlayer) {
+          console.error('svgatorPlayer not found on SVG element');
+          return;
+        }
+
+        // ready() runs the callback now, or once the player has initialised
+        svg.svgatorPlayer.ready(function(player) {
+          player.restart();
+        });
+        console.log('--- RESTART DEBUG END ---');
+      `);
     };
 
     useImperativeHandle(ref, () => ({
@@ -123,27 +153,7 @@ const VideoPlayer = forwardRef(
           console.log('--- PAUSE DEBUG END ---');
         `);
       },
-      restart: () => {
-        console.log("=== RESTART METHOD CALLED ===");
-        injectJavaScript(`
-          console.log('--- RESTART DEBUG START ---');
-          const svg = document.querySelector('svg');
-          
-          if (!svg) {
-            console.error('SVG element not found');
-            return;
-          }
-          
-          if (!svg.svgatorPlayer) {
-            console.error('svgatorPlayer not found on SVG element');
-            return;
-          }
-          
-          console.log('svgatorPlayer found, calling pause method');
-          svg.svgatorPlayer.restart();
-          console.log('--- PAUSE DEBUG END ---');
-        `);
-      },
+      restart,
     }));
 
     // @ts-ignore
@@ -151,7 +161,8 @@ const VideoPlayer = forwardRef(
       console.log("Message received:", event.nativeEvent.data);
       try {
         const data = JSON.parse(event.nativeEvent.data);
-        if (data.event === "animationComplete") {
+        // Ignore an end that arrives while paused or before Play
+        if (data.event === "animationComplete" && playing) {
           console.log("Animation complete event received");
           onAnimationComplete && onAnimationComplete();
         }
@@ -159,76 +170,6 @@ const VideoPlayer = forwardRef(
         console.error("Error parsing message:", error);
       }
     };
-
-    useEffect(() => {
-      if (isWebViewReady) {
-        console.log("WebView is ready, setting up animation");
-        injectJavaScript(`
-          console.log('=== SETUP DEBUG START ===');
-          console.log('Document ready state:', document.readyState);
-          console.log('Document body HTML preview:', document.body.innerHTML.substring(0, 300));
-          
-          // Wait for DOM to be fully ready and SVGator to initialize
-          setTimeout(() => {
-            console.log('--- After 1 second delay ---');
-            const svg = document.querySelector('svg');
-            console.log('SVG element found:', !!svg);
-            
-            if (svg) {
-              console.log('SVG tagName:', svg.tagName);
-              console.log('SVG id:', svg.id);
-              console.log('SVG class:', svg.className);
-              console.log('SVG has svgatorPlayer:', !!svg.svgatorPlayer);
-              
-              if (svg.svgatorPlayer) {
-                console.log('svgatorPlayer object:', svg.svgatorPlayer);
-                console.log('svgatorPlayer methods:', Object.getOwnPropertyNames(svg.svgatorPlayer));
-                
-                // Set up the listener
-                console.log('Setting up animation listeners');
-                svg.svgatorPlayer.on('end', function() {
-                  console.log('*** ANIMATION ENDED ***');
-                  window.ReactNativeWebView.postMessage(JSON.stringify({ event: 'animationComplete' }));
-                });
-                
-                // Also try other events for debugging
-                svg.svgatorPlayer.on('play', function() {
-                  console.log('*** ANIMATION STARTED ***');
-                });
-                
-                svg.svgatorPlayer.on('pause', function() {
-                  console.log('*** ANIMATION PAUSED ***');
-                });
-                
-                // Check if there are any other events available
-                console.log('Available events on svgatorPlayer:', svg.svgatorPlayer.events || 'events property not found');
-              } else {
-                // If svgatorPlayer still not found, try waiting longer
-                console.log('svgatorPlayer not found, trying again in 2 seconds...');
-                setTimeout(() => {
-                  const svgRetry = document.querySelector('svg');
-                  console.log('Second retry - SVG has svgatorPlayer:', !!svgRetry?.svgatorPlayer);
-                  if (svgRetry?.svgatorPlayer) {
-                    console.log('Setting up delayed animation listeners');
-                    svgRetry.svgatorPlayer.on('end', function() {
-                      console.log('*** ANIMATION ENDED (DELAYED SETUP) ***');
-                      window.ReactNativeWebView.postMessage(JSON.stringify({ event: 'animationComplete' }));
-                    });
-                  }
-                }, 2000);
-              }
-            } else {
-              console.error('No SVG element found in DOM');
-              console.log('Full document body:', document.body.innerHTML);
-            }
-          }, 1000);
-          
-          console.log('=== SETUP DEBUG END ===');
-        `);
-      }
-      // Dependency missing: injectJavaScript
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isWebViewReady]);
 
     const { newProps, styles: svgatorStyles } = SVGatorPlayer.getWebViewProps(
       props,
@@ -265,9 +206,27 @@ const VideoPlayer = forwardRef(
         }}
         onLoadEnd={() => {
           console.log("WebView content loaded");
-          setIsWebViewReady(true);
+          isPageLoadedRef.current = true;
+          // A slide that loads during playback (the next segment, or Play
+          // pressed before the page was ready) starts from its beginning
+          if (playing) {
+            restart();
+          }
         }}
+        // Runs on every page load, so every slide gets its own 'end' listener
         injectedJavaScript={`
+          (function() {
+            const svg = document.querySelector('svg');
+            if (!svg || !svg.svgatorPlayer) {
+              return;
+            }
+            svg.svgatorPlayer.ready(function(player) {
+              player.on('end', function() {
+                window.ReactNativeWebView.postMessage(JSON.stringify({ event: 'animationComplete' }));
+              });
+            });
+          })();
+
           window.addEventListener('load', function() {
             console.log('Window load event fired');
             window.ReactNativeWebView.postMessage(JSON.stringify({ event: 'windowLoaded' }));
