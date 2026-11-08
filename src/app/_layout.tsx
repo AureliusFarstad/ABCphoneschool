@@ -8,13 +8,14 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { setAudioModeAsync } from "expo-audio";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { Stack, ThemeProvider, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useCallback, useEffect, useRef } from "react";
 import { LogBox } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
-import { audioStoreActions } from "@/core/store/audio";
+import { audioStoreActions, useAudioStore } from "@/core/store/audio";
 import { theme } from "@/core/useThemeConfig";
 import { LetterCaseProvider } from "@/ui/core/headers/letter-case-context";
 
@@ -96,10 +97,34 @@ function NavigationAudioHandler() {
   return null;
 }
 
+// Keeps the screen on while any sound registered with the audio store plays.
+// Releasing it a little later bridges the gaps between guidance clips (~0.7 s)
+// and between video slides (1.3 s).
+const KEEP_AWAKE_RELEASE_DELAY_MS = 2000;
+
+function KeepAwakeWhileAudio() {
+  const isPlaying = useAudioStore.use.isPlaying();
+
+  useEffect(() => {
+    if (isPlaying) {
+      activateKeepAwakeAsync("app-audio");
+      return;
+    }
+    const timer = setTimeout(
+      () => deactivateKeepAwake("app-audio"),
+      KEEP_AWAKE_RELEASE_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [isPlaying]);
+
+  return null;
+}
+
 function RootLayoutNav() {
   return (
     <>
       <NavigationAudioHandler />
+      <KeepAwakeWhileAudio />
       <Stack
         screenOptions={{
           headerShown: false,

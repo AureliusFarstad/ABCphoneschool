@@ -1,6 +1,5 @@
 import type { AudioPlayer } from "expo-audio";
 import { createAudioPlayer } from "expo-audio";
-import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useFocusEffect } from "expo-router";
 import React from "react";
 import type { ScrollViewInstance } from "react-native";
@@ -188,7 +187,6 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
         if (status.didJustFinish) {
           console.log("Audio finished");
           setIsPlaying(false);
-          deactivateKeepAwake("conversation-audio");
           audioStoreActions.clearCurrentSound();
           onAudioComplete?.();
           return;
@@ -199,7 +197,6 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
             "Playback stopped unexpectedly (isLoaded=true, but not playing and not finished).",
           );
           setIsPlaying(false);
-          deactivateKeepAwake("conversation-audio");
           audioStoreActions.clearCurrentSound();
           onAudioComplete?.();
         }
@@ -209,7 +206,6 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
       // finish the card, as expo-av did when it reported the sound unloaded.
       await audioStoreActions.registerSound(newSound, () => {
         setIsPlaying(false);
-        deactivateKeepAwake("conversation-audio");
         onAudioComplete?.();
       });
 
@@ -232,7 +228,6 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
     if (isPlayingState && !hasAutoPlayed.current) {
       console.log("State changed to playing, starting audio...");
       hasAutoPlayed.current = true;
-      activateKeepAwakeAsync("conversation-audio");
       playEnglishAudio();
     }
 
@@ -240,7 +235,6 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
       hasAutoPlayed.current = false;
       if (isPlaying) {
         setIsPlaying(false);
-        deactivateKeepAwake("conversation-audio");
         if (sound) {
           sound.removeAllListeners("playbackStatusUpdate");
           try {

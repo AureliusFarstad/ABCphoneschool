@@ -1,6 +1,5 @@
 import type { AudioPlayer } from "expo-audio";
 import { createAudioPlayer } from "expo-audio";
-import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import React, {
   useCallback,
   useEffect,
@@ -729,9 +728,6 @@ const DraggableAudioGame: React.FC = () => {
       currentSound.current = null;
     }
 
-    // Deactivate keep awake when audio stops
-    deactivateKeepAwake("audio-playback-l4");
-
     // First clear all states
     setPlayingButtonId(null);
     setIsCardActive(false);
@@ -786,8 +782,6 @@ const DraggableAudioGame: React.FC = () => {
         currentSound.current = null;
       }
 
-      activateKeepAwakeAsync("audio-playback-l4");
-
       // Set this button as the playing one
       setPlayingButtonId(buttonId);
 
@@ -810,8 +804,6 @@ const DraggableAudioGame: React.FC = () => {
           if (status.didJustFinish) {
             console.log(`Audio finished for button ${buttonId}`);
             isHandled = true;
-
-            deactivateKeepAwake("audio-playback-l4");
 
             // Force update the playing button ID state
             setPlayingButtonId((prevId) => {
@@ -844,7 +836,6 @@ const DraggableAudioGame: React.FC = () => {
           if (isHandled) return;
           isHandled = true;
 
-          deactivateKeepAwake("audio-playback-l4");
           setPlayingButtonId((prevId) => (prevId === buttonId ? null : prevId));
           if (currentSound.current === sound) {
             currentSound.current = null;
@@ -857,8 +848,6 @@ const DraggableAudioGame: React.FC = () => {
 
           isHandled = true;
           console.log(`Safety timeout reached for button ${buttonId}`);
-
-          deactivateKeepAwake("audio-playback-l4");
 
           setPlayingButtonId((prevId) => {
             if (prevId === buttonId) {
@@ -893,7 +882,6 @@ const DraggableAudioGame: React.FC = () => {
         }, 6000);
       } catch (error) {
         console.error("Error playing audio:", error);
-        deactivateKeepAwake("audio-playback-l4");
         setPlayingButtonId(null);
       }
     },
