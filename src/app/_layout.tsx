@@ -117,6 +117,19 @@ function KeepAwakeWhileAudio() {
     return () => clearTimeout(timer);
   }, [isPlaying]);
 
+  // Dev builds keep the screen on for the whole session (Expo's withDevTools
+  // holds ExpoKeepAwakeDefaultTag), which hides screen sleep bugs. Set
+  // EXPO_PUBLIC_TEST_SCREEN_SLEEP=1 to drop that hold. withDevTools takes it
+  // asynchronously, hence the delay.
+  useEffect(() => {
+    if (!__DEV__ || process.env.EXPO_PUBLIC_TEST_SCREEN_SLEEP !== "1") return;
+    const timer = setTimeout(
+      () => deactivateKeepAwake("ExpoKeepAwakeDefaultTag"),
+      3000,
+    );
+    return () => clearTimeout(timer);
+  }, []);
+
   return null;
 }
 

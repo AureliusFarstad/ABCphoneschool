@@ -48,6 +48,27 @@ The `ios/` and `android/` folders are generated from `app.config.ts` and are not
 
 This will start the Expo development server.
 
+## Testing
+
+### Screen sleep
+
+The app keeps the screen on while audio plays and while a video is playing, then lets it sleep. Dev builds hide this, because Expo's dev tools keep the screen on for the whole session. To let the screen sleep in a dev build, start the development server with:
+
+`EXPO_PUBLIC_TEST_SCREEN_SLEEP=1 pnpm start`
+
+About 3 seconds after launch the app drops the dev tools' hold, and the screen then sleeps as it would in a release build. The variable is read when the bundle is built, so restart the development server to turn it on or off.
+
+On the Android emulator, also stop the screen staying on while charging and shorten the timeout (Android's minimum is 10 seconds):
+
+```
+adb shell settings put global stay_on_while_plugged_in 0
+adb shell settings put system screen_off_timeout 8000
+```
+
+`adb shell dumpsys window windows | grep -c KEEP_SCREEN_ON` prints 1 while the app holds the screen on, and `adb shell dumpsys power | grep mWakefulness` shows whether the screen is awake. Put the settings back afterwards, e.g. `stay_on_while_plugged_in 1` and `screen_off_timeout 2147483647`.
+
+The iOS simulator never locks the screen, so test screen sleep on iOS with a real device.
+
 ## Contributing
 
 We welcome contributions! If you'd like to contribute to the project, please contact us at team@refugeeliteracy.org
