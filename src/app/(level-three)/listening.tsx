@@ -22,7 +22,11 @@ import {
 import { SECTION_COLORS } from "@/constants/routes";
 import { APP_COLORS } from "@/constants/routes";
 import { useGuideAudio } from "@/core/hooks/useGuideAudio";
-import { audioStoreActions, releasePlayer } from "@/core/store/audio";
+import {
+  audioStoreActions,
+  releasePlayer,
+  useAudioStore,
+} from "@/core/store/audio";
 import GuidanceAudioHeader from "@/ui/core/headers/guidance-audio";
 import { AnimatedAudioButton } from "@/ui/icons/animated-audio-button-wrapper";
 import type { ButtonColorProps } from "@/ui/icons/circular/color-scheme";
@@ -246,6 +250,11 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
               `[ConversationCard ${gender}] Error stopping sound on state change:`,
               e,
             );
+          }
+          // removeAllListeners also removed the audio store's listener, so
+          // the store won't see this pause by itself
+          if (useAudioStore.getState().currentSound === sound) {
+            audioStoreActions.clearCurrentSound();
           }
         }
       }

@@ -6,14 +6,28 @@ import { createSelectors } from "@/core/utils";
 interface AudioState {
   currentSound: AudioPlayer | null;
   onCurrentSoundStop: (() => void) | null;
+  // Mirrors currentSound's real `playing` flag; KeepAwakeWhileAudio watches it
   isPlaying: boolean;
   stopAllAudio: () => Promise<void>;
   registerSound: (sound: AudioPlayer, onStop?: () => void) => Promise<void>;
   clearCurrentSound: () => void;
 }
 
+// currentSound's playbackStatusUpdate subscription
+let currentSoundSubscription: ReturnType<AudioPlayer["addListener"]> | null =
+  null;
+
+const unsubscribeCurrentSound = () => {
+  currentSoundSubscription?.remove();
+  currentSoundSubscription = null;
+};
+
 // Stops the player and frees its native resources. Safe to call more than once.
 export const releasePlayer = (player: AudioPlayer) => {
+  // expo-audio sends no status update on release, so drop it from the store here
+  if (useAudioStoreBase.getState().currentSound === player) {
+    useAudioStoreBase.getState().clearCurrentSound();
+  }
   try {
     player.pause();
     player.remove();
@@ -44,14 +58,26 @@ const useAudioStoreBase = create<AudioState>()((set, get) => ({
 
   registerSound: async (sound: AudioPlayer, onStop?: () => void) => {
     // register the new sound - caller is responsible for stopping previous audio first
+    unsubscribeCurrentSound();
+    currentSoundSubscription = sound.addListener(
+      "playbackStatusUpdate",
+      (status) => {
+        // Ignore a player that has since been replaced
+        if (get().currentSound !== sound) return;
+        if (get().isPlaying !== status.playing) {
+          set({ isPlaying: status.playing });
+        }
+      },
+    );
     set({
       currentSound: sound,
       onCurrentSoundStop: onStop ?? null,
-      isPlaying: true,
+      isPlaying: sound.playing,
     });
   },
 
   clearCurrentSound: () => {
+    unsubscribeCurrentSound();
     set({ currentSound: null, onCurrentSoundStop: null, isPlaying: false });
   },
 }));
