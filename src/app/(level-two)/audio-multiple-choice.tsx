@@ -38,13 +38,7 @@ import type { ButtonColorProps } from "@/ui/icons/circular/color-scheme";
 import { EnglishButton } from "@/ui/icons/circular/english-button";
 import { NativeButton } from "@/ui/icons/circular/native-button";
 import { globalStyles } from "@/ui/styles";
-import {
-  BOTTOM_TAB_HEIGHT,
-  HEADER_HEIGHT,
-  HEIGHT,
-  IS_SMALL_SCREEN,
-  WIDTH,
-} from "@/utils/layout";
+import { IS_SMALL_SCREEN } from "@/utils/layout";
 
 import { SECTION_COLOR } from "./_layout";
 
@@ -141,6 +135,8 @@ interface DraggableButtonProps {
   onDragEnd: (position: Position, isInTarget: boolean) => void;
   buttonColor: ButtonColorProps;
   targetPosition: Position | null;
+  // The card's rectangle on screen: a drop counts only inside it
+  destinationArea: Position | null;
   isPlaced?: boolean;
   isCorrect?: boolean | null;
   isPlaying?: boolean;
@@ -316,6 +312,7 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
   onDragEnd,
   buttonColor,
   targetPosition,
+  destinationArea,
   isPlaced,
   isCorrect,
   isPlaying = false,
@@ -524,18 +521,14 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
         const droppedX: number = event.absoluteX;
         const droppedY: number = event.absoluteY;
 
-        // Detect if in drop area
-        const isInDropArea: boolean =
-          droppedY <
-            (HEIGHT +
-              HEADER_HEIGHT +
-              FLASHCARD_HEIGHT -
-              BOTTOM_TAB_HEIGHT -
-              120) /
-              2 &&
-          droppedY > HEADER_HEIGHT && // Add a minimum bound
-          droppedX > 0 &&
-          droppedX < WIDTH;
+        // A drop counts only when it lands on the card, as measured on
+        // screen (the same check as in audio-multiple-choice-component)
+        const isInDropArea: boolean = destinationArea
+          ? droppedX >= destinationArea.x &&
+            droppedX <= destinationArea.x + (destinationArea.width || 0) &&
+            droppedY >= destinationArea.y &&
+            droppedY <= destinationArea.y + (destinationArea.height || 0)
+          : false;
 
         isDragging.value = false;
 
@@ -670,6 +663,10 @@ const DraggableAudioGame: React.FC = () => {
   // Reference to target drop circle
   const dropCircleRef = useRef<ViewInstance>(null);
 
+  // The card answers are dropped on, and its rectangle on screen
+  const destinationContainerRef = useRef<ViewInstance>(null);
+  const [destinationArea, setDestinationArea] = useState<Position | null>(null);
+
   // Function to shuffle array
   const shuffleArray = useCallback((array: string[]) => {
     const newArray = [...array];
@@ -678,6 +675,24 @@ const DraggableAudioGame: React.FC = () => {
       [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
     }
     return newArray;
+  }, []);
+
+  // Measures the card on screen for the drop check. The same measure call,
+  // delay and single retry as measureDestinationArea in
+  // audio-multiple-choice-component.
+  const measureDestinationArea = useCallback((): void => {
+    const measure = (isRetry: boolean) => {
+      destinationContainerRef.current?.measure(
+        (_x, _y, width, height, pageX, pageY) => {
+          if (width > 0 && height > 0 && pageX > 0 && pageY > 0) {
+            setDestinationArea({ x: pageX, y: pageY, width, height });
+          } else if (!isRetry) {
+            setTimeout(() => measure(true), 200);
+          }
+        },
+      );
+    };
+    setTimeout(() => measure(false), 100);
   }, []);
 
   // Function to get the absolute position of the target drop circle
@@ -911,15 +926,16 @@ const DraggableAudioGame: React.FC = () => {
     };
   }, []);
 
-  // Measure the drop circle position when the component mounts
+  // Measure the drop circle and the card when the component mounts
   useEffect(() => {
     // Use setTimeout to ensure the layout is complete before measuring
     const timerId = setTimeout(() => {
       measureDropCircle();
+      measureDestinationArea();
     }, 500);
 
     return () => clearTimeout(timerId);
-  }, [measureDropCircle]);
+  }, [measureDropCircle, measureDestinationArea]);
 
   // Handle drag end for buttons
   const handleDragEnd = useCallback(
@@ -982,12 +998,15 @@ const DraggableAudioGame: React.FC = () => {
       {/* Flashcard */}
       <View style={styles.flashcardContainer}>
         <View
+          ref={destinationContainerRef}
           style={[styles.flashcard, isCardActive && styles.flashcardActive]}
           // onLayout={() => setTimeout(measureDropCircle, 100)}
           onLayout={() => {
             console.log("Flashcard layout complete");
             // Delay measurement to ensure child components are laid out
             setTimeout(measureDropCircle, 100);
+            // The card moved or changed size, so its drop area did too
+            measureDestinationArea();
           }}
         >
           <View style={styles.imageContainer}>
@@ -1047,6 +1066,7 @@ const DraggableAudioGame: React.FC = () => {
             }
             buttonColor={BUTTON_COLORS[index % BUTTON_COLORS.length]}
             targetPosition={targetPosition}
+            destinationArea={destinationArea}
             isPlaced={placedButtonId === item.id}
             isCorrect={placedButtonId === item.id ? isCorrectAnswer : null}
             disabled={disabledButtons.includes(item.id)}
