@@ -4,6 +4,9 @@ import { StyleSheet, TouchableOpacity, View } from "react-native";
 import type { ChoiceOptionsProps } from "../types";
 import ChoiceOption from "./ChoiceOption";
 
+// TouchableOpacity's own default
+const DEFAULT_ACTIVE_OPACITY = 0.2;
+
 /**
  * Container for multiple choice options
  */
@@ -15,6 +18,7 @@ const ChoiceOptions: React.FC<ChoiceOptionsProps> = ({
   isError,
   isSuccess,
   isInteractionLocked,
+  isAwaitingPrompt,
   colors,
   onSelect,
   shakeAnimation,
@@ -45,6 +49,9 @@ const ChoiceOptions: React.FC<ChoiceOptionsProps> = ({
             disabledWords.includes(word) || isSuccess || isInteractionLocked
           }
           style={styles.optionWrapper}
+          // A locked tile shows no press feedback: the prompt button's
+          // bounce is the only response.
+          activeOpacity={isAwaitingPrompt ? 1 : DEFAULT_ACTIVE_OPACITY}
         >
           <ChoiceOption
             word={word}

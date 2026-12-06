@@ -1,3 +1,4 @@
+import { PromptAudioButton } from "./components/PromptAudioButton";
 import { useWordGame } from "./hooks/useWordGame";
 import type {
   CardDisplayType,
@@ -8,7 +9,7 @@ import type {
 } from "./types";
 import WordChoiceScreen from "./WordChoiceScreen";
 
-export { useWordGame, WordChoiceScreen };
+export { PromptAudioButton, useWordGame, WordChoiceScreen };
 
 export type {
   CardDisplayType,

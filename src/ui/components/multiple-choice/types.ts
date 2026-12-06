@@ -86,6 +86,9 @@ export interface ChoiceOptionsProps {
     colors: ColorTheme,
   ) => ReactNode;
   isInteractionLocked?: boolean;
+  // The card's prompt hasn't been played yet. The tiles still take taps (to
+  // nudge the prompt button) but don't react to them.
+  isAwaitingPrompt?: boolean;
 }
 
 export interface ProgressTrackerProps {
@@ -102,6 +105,9 @@ export interface WordGameState {
   isError: boolean;
   isSuccess: boolean;
   isInteractionLocked: boolean;
+  isAwaitingPrompt: boolean;
+  promptNudgeCount: number;
+  markPromptPlayed: () => void;
   moveToNextSet: () => void;
   resetGame: () => void;
   handleWordSelect: (word: string) => void;
@@ -120,6 +126,8 @@ export interface WordChoiceScreenProps {
   wordSets: WordSet[];
   colors: ColorTheme;
   onGameComplete?: () => void;
+  // Build the prompt with PromptAudioButton, so the card can tell when it has
+  // been played.
   renderFrontCard: (word: string, theme: ColorTheme) => ReactNode;
   renderBackCard: (word: string, theme: ColorTheme) => ReactNode;
   renderOption: (
