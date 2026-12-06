@@ -190,6 +190,11 @@ const styles = StyleSheet.create({
   },
   flashcard: {
     height: IS_SMALL_SCREEN ? FLASHCARD_HEIGHT - 40 : FLASHCARD_HEIGHT,
+    // On a short screen the card shrinks to the space above the answers
+    // instead of running under them (the picture gives way, see below),
+    // keeping a small gap. Taller screens have room to spare, so no change.
+    flexShrink: 1,
+    marginVertical: 8,
     borderWidth: 2,
     borderColor: SECTION_COLOR.sectionPrimaryColor,
     borderRadius: 12,
@@ -207,6 +212,8 @@ const styles = StyleSheet.create({
   imageContainer: {
     width: "100%",
     height: IS_SMALL_SCREEN ? 160 : 200,
+    // Gives way first when the card shrinks
+    flexShrink: 1,
     backgroundColor: APP_COLORS.backgroundgrey,
     borderRadius: 10,
     justifyContent: "center",
@@ -237,6 +244,7 @@ const styles = StyleSheet.create({
   },
   dropCircleContainer: {
     flex: 1, // Take remaining space in the flashcard
+    minHeight: BUTTON_SIZE, // Keeps the drop circle whole when the card shrinks
     justifyContent: "center", // Center vertically
     alignItems: "center", // Center horizontally
   },
