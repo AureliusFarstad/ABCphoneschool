@@ -16,6 +16,7 @@ import { APP_COLORS, LESSONS } from "@/constants/routes";
 import { stopAudioAndNavigate } from "@/core/store/audio";
 import { useUser } from "@/core/store/user";
 import LanguageSelectionScreen from "@/ui/components/language-select-screen";
+import { GuardedPressable } from "@/ui/core/guarded-pressable";
 import { CheckIcon } from "@/ui/icons";
 import { AnimatedAudioButton } from "@/ui/icons/animated-audio-button-wrapper";
 import type { ButtonColorProps } from "@/ui/icons/circular/color-scheme";
@@ -46,10 +47,13 @@ const buttonColorProps: ButtonColorProps = {
   backgroundColor: APP_COLORS.backgroundgrey,
 };
 
+// Home's buttons that open a screen (language picture, welcome banner, lesson
+// banners) are GuardedPressables, so a swipe across one doesn't open it and a
+// double tap opens it only once.
 const HomeHeader = () => {
   return (
     <View>
-      <Pressable
+      <GuardedPressable
         onPress={() => {
           // Open the language screen on top of Home. The saved language stays
           // until a new one is confirmed there, so going back keeps it.
@@ -64,8 +68,8 @@ const HomeHeader = () => {
             resizeMode="contain" // Optional: adjust how image scales
           />
         </View>
-      </Pressable>
-      <Pressable
+      </GuardedPressable>
+      <GuardedPressable
         onPress={() => {
           // Stop a Home speaker's sound at the tap, not after the video has drawn
           stopAudioAndNavigate(() => router.push("/(videos)/welcome"));
@@ -81,7 +85,7 @@ const HomeHeader = () => {
           {/* add hidden to hide */}
           <Text className="py-2 text-center text-4xl text-white">1</Text>
         </View>
-      </Pressable>
+      </GuardedPressable>
     </View>
   );
 };
@@ -149,14 +153,14 @@ const Home = () => {
           </AnimatedAudioButton>
         </View>
         {/* Lesson Banner */}
-        <Pressable
+        <GuardedPressable
           onPress={() => {
             // Stop a Home speaker's sound at the tap, not after the lesson has drawn
             stopAudioAndNavigate(() => router.push(item.path as never));
           }}
         >
           <item.svg width={LEVEL_WIDTH} height={LEVEL_HEIGHT} />
-        </Pressable>
+        </GuardedPressable>
         {/* Toggleable Checkmark */}
         <Pressable
           onPress={() => {
