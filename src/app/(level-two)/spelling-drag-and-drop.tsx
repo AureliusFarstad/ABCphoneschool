@@ -365,7 +365,9 @@ const Screen = () => {
       // picture shown) instead of remounting it. A remount would remount its
       // audio buttons too, and a button releases its sound when it unmounts,
       // so a word playing on the card would be cut off as soon as a letter
-      // was dragged.
+      // was dragged. As the card also stays mounted when it flips over, its
+      // buttons stop their own sound then (shouldStopSound), like the letter
+      // sound, so no sound plays on over the word's picture.
       const wordCard = (
         <View
           style={[styles.card, isCardActive && styles.cardActive]}
@@ -373,6 +375,7 @@ const Screen = () => {
         >
           <View style={styles.earButtonWrapper}>
             <AnimatedAudioButton
+              shouldStopSound={isShowingPicture}
               audioSource={requireEnglishAudioForWord(propWord)}
               width={IS_SMALL_SCREEN ? 100 : 120}
               height={IS_SMALL_SCREEN ? 100 : 120}
@@ -390,6 +393,7 @@ const Screen = () => {
               ref={firstButtonRef}
             >
               <AnimatedAudioButton
+                shouldStopSound={isShowingPicture}
                 audioSource={
                   ALPHABET_AUDIO_SOURCES[(propWord as string)[0]]?.sound
                 }
@@ -423,6 +427,7 @@ const Screen = () => {
               ref={secondButtonRef}
             >
               <AnimatedAudioButton
+                shouldStopSound={isShowingPicture}
                 audioSource={
                   ALPHABET_AUDIO_SOURCES[(propWord as string)[1]]?.sound
                 }
@@ -456,6 +461,7 @@ const Screen = () => {
               ref={thirdButtonRef}
             >
               <AnimatedAudioButton
+                shouldStopSound={isShowingPicture}
                 audioSource={
                   ALPHABET_AUDIO_SOURCES[(propWord as string)[2]]?.sound
                 }
