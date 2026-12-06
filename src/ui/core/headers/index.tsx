@@ -5,6 +5,7 @@ import { Pressable, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
 import { APP_COLORS } from "@/constants/routes";
+import { stopAudioAndNavigate } from "@/core/store/audio";
 import LetterCaseSwitch from "@/ui/components/global-letter-casing-switch";
 import { AnimatedAudioButton } from "@/ui/icons/animated-audio-button-wrapper";
 import type { ButtonColorProps } from "@/ui/icons/circular/color-scheme";
@@ -93,7 +94,8 @@ type HeaderProps = {
 
 const Header = ({ audioSource }: HeaderProps) => {
   const navigateToHome = useCallback(() => {
-    router.dismissTo("/");
+    // Stop the lesson's sound at the tap, not after Home has drawn
+    stopAudioAndNavigate(() => router.dismissTo("/"));
   }, []);
 
   return (
