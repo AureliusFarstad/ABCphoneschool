@@ -190,9 +190,10 @@ export const useGuideAudio = ({ screenName, module }: GuideAudioProps) => {
       return;
     }
 
-    // Stop any other audio playing globally before starting guidance
-    await audioStoreActions.stopAllAudio();
-
+    // No stopAllAudio() here: registering the first clip stops any other
+    // sound, at the moment guidance starts. Stopping it here, before the
+    // awaits below, would give the Lesson 3 conversation time to start its
+    // next card, which the clip would then cut off too.
     setIsPlaying(true);
 
     try {
