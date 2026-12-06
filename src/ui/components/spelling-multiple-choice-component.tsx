@@ -645,6 +645,10 @@ interface AudioMultipleChoiceProps {
   onCorrectAnswer?: () => void;
   // Wait between a correct drop and onCorrectAnswer. Drags stay locked meanwhile.
   correctAnswerDelayMs?: number;
+  // Stops this round's letter sound when it turns true. The spelling screen
+  // lets a sound run on after a word's last letter, then sets this as the
+  // card flips to the word's picture.
+  shouldStopSound?: boolean;
 }
 
 const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
@@ -654,6 +658,7 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
   sectionColorTheme = DEFAULT_SECTION_COLOR,
   onCorrectAnswer = defaultOnCorrectAnswer,
   correctAnswerDelayMs = CORRECT_ANSWER_DELAY_MS,
+  shouldStopSound = false,
 }) => {
   // State
   const [isCardActive, setIsCardActive] = useState<boolean>(false);
@@ -853,6 +858,14 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The parent asks for this round's letter sound to stop (see shouldStopSound)
+  useEffect(() => {
+    if (!shouldStopSound || !currentSound.current) return;
+    releasePlayer(currentSound.current);
+    currentSound.current = null;
+    setPlayingButtonId(null);
+  }, [shouldStopSound]);
+
   // Clean up sound when component unmounts
   useEffect(() => {
     console.log(`[TRACE] AudioMultipleChoice - Sound cleanup effect mounted`);
@@ -1007,11 +1020,10 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
           );
           correctAnswerTimer.current = setTimeout(() => {
             correctAnswerTimer.current = null;
-            if (currentSound.current) {
-              releasePlayer(currentSound.current);
-              currentSound.current = null;
-            }
-            setPlayingButtonId(null);
+            // A letter sound that is still playing isn't cut here. The parent
+            // decides when it ends: the spelling screen replaces this round
+            // for the next letter (the unmount cleanup releases the sound),
+            // or after the last letter lets it run on until shouldStopSound.
             if (onCorrectAnswer) {
               onCorrectAnswer();
             }
