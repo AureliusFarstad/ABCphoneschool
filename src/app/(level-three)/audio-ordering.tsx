@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import React, { useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import type { ViewInstance } from "react-native";
 import { ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import {
@@ -245,74 +245,84 @@ const CompletedCard: React.FC<CompletedCardProps> = ({
 const createConversationDestinationComponent: DestinationFunction<
   DestinationCardFactoryProps
 > = ({ gender = "male", nativeAudioFile = ALPHABET_AUDIO_SOURCES.a.sound }) => {
-  return (
+  // This returns the hook that AudioMultipleChoice calls on every render
+  return function useConversationDestination(
     isCardActive: boolean,
   ): [
     DestinationComponentType,
     RefObject<ViewInstance | null>,
     RefObject<ViewInstance | null>,
-  ] => {
+  ] {
     const dropCircleRef = useRef<ViewInstance>(null);
     const destinationContainerRef = useRef<ViewInstance>(null);
 
-    const SpeakerCard = () => (
-      <View
-        style={[
-          styles.chatRow,
-          gender === "female" ? styles.femaleChatRow : styles.maleChatRow,
-        ]}
-      >
-        {gender === "female" && (
-          <View style={styles.avatarWrapper}>
-            <UserAvatar gender="f" name="a" />
-          </View>
-        )}
+    // Memoised so the card keeps its identity between renders. A new
+    // component on every render would remount the card and its audio button,
+    // and the button releases its sound when it unmounts, so the line would
+    // be cut off as soon as an answer's sound stops.
+    const SpeakerCard = useCallback(
+      () => (
         <View
-          ref={destinationContainerRef}
           style={[
-            styles.speakerCard,
-            gender === "female"
-              ? styles.femaleSpeakerCard
-              : styles.maleSpeakerCard,
-            isCardActive && styles.activeSpeakerCard,
+            styles.chatRow,
+            gender === "female" ? styles.femaleChatRow : styles.maleChatRow,
           ]}
         >
-          <AnimatedAudioButton
-            audioSource={nativeAudioFile}
-            width={80}
-            height={80}
-          >
-            <View style={styles.button}>
-              <NativeButton
-                {...(gender === "female" ? femaleButtonProps : maleButtonProps)}
-                width={80}
-                height={80}
-              />
+          {gender === "female" && (
+            <View style={styles.avatarWrapper}>
+              <UserAvatar gender="f" name="a" />
             </View>
-          </AnimatedAudioButton>
+          )}
           <View
-            ref={dropCircleRef}
+            ref={destinationContainerRef}
             style={[
-              styles.dropCircle,
-              {
-                borderColor:
-                  gender === "female"
-                    ? primaryColor.primary
-                    : secondaryColor.primary,
-                backgroundColor:
-                  gender === "female"
-                    ? primaryColor.light
-                    : secondaryColor.light,
-              },
+              styles.speakerCard,
+              gender === "female"
+                ? styles.femaleSpeakerCard
+                : styles.maleSpeakerCard,
+              isCardActive && styles.activeSpeakerCard,
             ]}
-          />
-        </View>
-        {gender === "male" && (
-          <View style={styles.avatarWrapper}>
-            <UserAvatar gender="m" name="b" />
+          >
+            <AnimatedAudioButton
+              audioSource={nativeAudioFile}
+              width={80}
+              height={80}
+            >
+              <View style={styles.button}>
+                <NativeButton
+                  {...(gender === "female"
+                    ? femaleButtonProps
+                    : maleButtonProps)}
+                  width={80}
+                  height={80}
+                />
+              </View>
+            </AnimatedAudioButton>
+            <View
+              ref={dropCircleRef}
+              style={[
+                styles.dropCircle,
+                {
+                  borderColor:
+                    gender === "female"
+                      ? primaryColor.primary
+                      : secondaryColor.primary,
+                  backgroundColor:
+                    gender === "female"
+                      ? primaryColor.light
+                      : secondaryColor.light,
+                },
+              ]}
+            />
           </View>
-        )}
-      </View>
+          {gender === "male" && (
+            <View style={styles.avatarWrapper}>
+              <UserAvatar gender="m" name="b" />
+            </View>
+          )}
+        </View>
+      ),
+      [isCardActive],
     );
     return [SpeakerCard, dropCircleRef, destinationContainerRef];
   };
