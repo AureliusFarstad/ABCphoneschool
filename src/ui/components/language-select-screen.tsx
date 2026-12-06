@@ -1,14 +1,5 @@
 import React, { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, {
-  cancelAnimation,
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
@@ -21,10 +12,11 @@ import NoBackgroundGreyscaleSVG from "@/assets/language-select/svg/no-background
 import SelectSVG from "@/assets/language-select/svg/select.svg";
 import YesBackgroundSVG from "@/assets/language-select/svg/yes-background.svg";
 import YesBackgroundGreyscaleSVG from "@/assets/language-select/svg/yes-background-greyscale.svg";
-import { APP_COLORS, SECTION_COLORS } from "@/constants/routes";
+import { APP_COLORS } from "@/constants/routes";
 import useSound from "@/core/hooks/useSoundExtended";
 import { SUPPORTED_LANGUAGES, useUser } from "@/core/store/user";
 import { AnimatedAudioButton } from "@/ui/icons/animated-audio-button-wrapper";
+import { PulsingButtonWrapper } from "@/ui/icons/pulsing-button-wrapper";
 import { globalStyles } from "@/ui/styles";
 import { WIDTH } from "@/utils/layout";
 
@@ -81,10 +73,6 @@ const SELECT_BANNER_HEIGHT = SELECT_BANNER_WIDTH * SELECT_BANNER_ASPECT_RATIO;
 const BACKGROUND_ASPECT_RATIO = 160 / 280; // Original height/width ratio
 const BACKGROUND_WIDTH = SELECT_BANNER_WIDTH;
 const BACKGROUND_HEIGHT = BACKGROUND_WIDTH * BACKGROUND_ASPECT_RATIO;
-
-const PULSE_BORDER_COLOR = SECTION_COLORS.speaking.primary;
-const PULSE_BORDER_WIDTH = 4;
-const PULSE_DURATION = 1500;
 
 const defaultButtonColorProps: ButtonColorProps = {
   primaryColor: APP_COLORS.green,
@@ -344,7 +332,7 @@ const LanguageSelectionScreen = () => {
             audioSource={assets?.confirmAudio as string}
             onPress={handlePlayConfirmationAudio} // Add this prop
           >
-            <PulsingNativeButtonWrapper
+            <PulsingButtonWrapper
               isActive={isInitialPulseActive}
               width={120}
               height={120}
@@ -354,7 +342,7 @@ const LanguageSelectionScreen = () => {
                 width={120}
                 height={120}
               />
-            </PulsingNativeButtonWrapper>
+            </PulsingButtonWrapper>
           </AnimatedAudioButton>
 
           <View style={styles.yesRow}>
@@ -401,63 +389,6 @@ const LanguageSelectionScreen = () => {
       {currentStep === SelectionStep.FINAL_CONFIRMATION &&
         renderFinalConfirmationScreen()}
     </>
-  );
-};
-
-const PulsingNativeButtonWrapper = ({
-  isActive,
-  children,
-  width,
-  height,
-}: {
-  isActive: boolean;
-  children: React.ReactNode;
-  width: number;
-  height: number;
-}) => {
-  const pulseOpacity = useSharedValue(0);
-
-  React.useEffect(() => {
-    if (isActive) {
-      pulseOpacity.value = withRepeat(
-        withSequence(
-          withTiming(0.7, {
-            duration: PULSE_DURATION / 2,
-            easing: Easing.inOut(Easing.ease),
-          }),
-          withTiming(0.2, {
-            duration: PULSE_DURATION / 2,
-            easing: Easing.inOut(Easing.ease),
-          }),
-        ),
-        -1, // Infinite repeat
-        true, // Reverse direction
-      );
-    } else {
-      cancelAnimation(pulseOpacity);
-      pulseOpacity.value = withTiming(0, { duration: 300 });
-    }
-    return () => {
-      cancelAnimation(pulseOpacity);
-    };
-  }, [isActive, pulseOpacity]);
-
-  const animatedBorderStyle = useAnimatedStyle(() => {
-    return {
-      opacity: pulseOpacity.value,
-      width: width + PULSE_BORDER_WIDTH * 4, // Make border visually distinct
-      height: height + PULSE_BORDER_WIDTH * 4,
-      borderRadius: (width + PULSE_BORDER_WIDTH * 4) / 2,
-      borderWidth: PULSE_BORDER_WIDTH,
-      borderColor: PULSE_BORDER_COLOR,
-    };
-  });
-
-  return (
-    <View style={{ alignItems: "center", justifyContent: "center" }}>
-      <Animated.View style={[{ position: "absolute" }, animatedBorderStyle]} />
-      {children}
-    </View>
   );
 };
 
