@@ -467,7 +467,9 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
   // Gesture handling
   const tapGesture = Gesture.Tap()
     .onStart(() => {
-      if (!isDragging.value && !disabled && !isLockedByGame && !isPlaying) {
+      // No isPlaying check: tapping a button again while its sound plays
+      // restarts the sound, because playAudio stops the old clip first
+      if (!isDragging.value && !disabled && !isLockedByGame) {
         runOnJS(onAudioPlay)();
       }
     })
