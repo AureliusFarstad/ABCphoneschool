@@ -9,7 +9,7 @@ import { useGuideAudio } from "@/core/hooks/useGuideAudio";
 import { audioStoreActions } from "@/core/store/audio";
 import { useLevelStore } from "@/core/store/levels";
 import { Pressable, SafeAreaView, Text, View } from "@/ui";
-import AnimatedLetterComponent from "@/ui/components/home/animated-letter-component";
+import AnimatedLetterComponent from "@/ui/components/letter-animation/animated-letter-component";
 import GuidanceAudioHeader from "@/ui/core/headers/guidance-audio";
 import { AnimatedAudioButton } from "@/ui/icons/animated-audio-button-wrapper";
 import type { ButtonColorProps } from "@/ui/icons/circular/color-scheme";
