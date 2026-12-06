@@ -1,3 +1,4 @@
+import { useIsFocused } from "expo-router";
 import type { RefObject } from "react";
 import React, {
   useCallback,
@@ -7,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import type { ViewInstance } from "react-native";
-import { Dimensions, StyleSheet, Text, View } from "react-native";
+import { Animated, Dimensions, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ALPHABET_AUDIO_SOURCES } from "@/assets/alphabet/alphabet_sounds";
@@ -15,6 +16,7 @@ import {
   requireEnglishAudioForWord,
   THREE_LETTER_BLENDING_WORD_LIST_BY_LEVEL,
 } from "@/assets/blending";
+import { BLENDING_IMAGE_SOURCES } from "@/assets/blending/image-sources";
 import { APP_COLORS, SECTION_COLORS } from "@/constants/routes";
 import { useGuideAudio } from "@/core/hooks/useGuideAudio";
 import type {
@@ -42,7 +44,36 @@ const DESTINATION_LETTER_LINE_HEIGHT = IS_SMALL_SCREEN ? 45 : 62;
 // Define SOURCE_WORDS outside or ensure it's stable if defined inside.
 const SOURCE_WORDS = THREE_LETTER_BLENDING_WORD_LIST_BY_LEVEL.LEVEL_1;
 
+// After a word's last letter is placed, the finished word stays on screen, then
+// the card flips over to the word's picture before the next word. Tune it here.
+const WORD_REVEAL_TIMING = {
+  // How long the finished word stays on screen after its last letter is dropped
+  wordCompleteHoldMs: 2500,
+  // How long the card takes to flip over (the same as WordChoiceScreen's flip)
+  flipMs: 800,
+  // How long the word's picture stays before the next word appears
+  wordImageHoldMs: 1500,
+};
+
+// "spelling": letters can be dragged in. "holdingWord": the finished word is on
+// show. "showingPicture": the card flips to the word's picture and stays there.
+type RevealPhase = "spelling" | "holdingWord" | "showingPicture";
+
 const styles = StyleSheet.create({
+  // Holds both faces of the card in the same box, so the card can flip in place
+  cardFlipContainer: {
+    flex: 1,
+  },
+  // The last dropped letter is a button of the letter pool, drawn over the card.
+  // While the card flips, the card draws all three letters itself and covers
+  // that button, so the letter turns with the card instead of floating on top.
+  cardFlipContainerAbovePool: {
+    zIndex: 1,
+    backgroundColor: APP_COLORS.backgroundgrey,
+  },
+  cardFace: {
+    flex: 1,
+  },
   card: {
     flex: 1,
     flexDirection: "column",
@@ -60,6 +91,9 @@ const styles = StyleSheet.create({
   },
   cardActive: {
     backgroundColor: sectionColor.light,
+  },
+  pictureCard: {
+    alignItems: "center",
   },
   earButtonWrapper: {
     width: IS_SMALL_SCREEN ? 100 : 120,
@@ -104,9 +138,47 @@ const styles = StyleSheet.create({
   },
 });
 
+// The same flip as WordChoiceScreen (useWordGame): both faces turn 180° and
+// swap visibility halfway, when the card is edge-on
+const createCardFlipStyles = (flipProgress: Animated.Value) => ({
+  front: {
+    opacity: flipProgress.interpolate({
+      inputRange: [0, 90, 180],
+      outputRange: [1, 0, 0],
+    }),
+    transform: [
+      {
+        rotateY: flipProgress.interpolate({
+          inputRange: [0, 180],
+          outputRange: ["0deg", "180deg"],
+        }),
+      },
+    ],
+  },
+  back: {
+    opacity: flipProgress.interpolate({
+      inputRange: [0, 90, 180],
+      outputRange: [0, 0, 1],
+    }),
+    transform: [
+      {
+        rotateY: flipProgress.interpolate({
+          inputRange: [0, 180],
+          outputRange: ["180deg", "360deg"],
+        }),
+      },
+    ],
+  },
+});
+
 interface DestinationCardFactoryProps {
   word: string;
   index: number;
+  // The card locks once the word is finished and flips to show its picture
+  reveal: {
+    phase: RevealPhase;
+    flipStyles: ReturnType<typeof createCardFlipStyles>;
+  };
 }
 
 type DestinationFunction<T> = (
@@ -162,6 +234,7 @@ const Screen = () => {
     () => wordQueue[0] || "",
   );
   const [letterIndex, setLetterIndex] = useState(0);
+  const [revealPhase, setRevealPhase] = useState<RevealPhase>("spelling");
 
   useEffect(() => {
     // This effect ensures currentWord is updated if wordQueue changes and was empty then populated.
@@ -177,31 +250,102 @@ const Screen = () => {
   }, [wordQueue, currentWord]);
 
   const maxIndex = 3; // Assuming all words are 3 letters long based on THREE_LETTER_...
+  const isLastLetter = letterIndex + 1 >= maxIndex;
+
+  const goToNextWord = useCallback(() => {
+    setRevealPhase("spelling");
+    setLetterIndex(0);
+    setWordQueue((prevQueue) => {
+      let newQueue = prevQueue.slice(1);
+      if (newQueue.length === 0) {
+        newQueue = shuffle(SOURCE_WORDS);
+      }
+      // The useEffect above will handle setting currentWord from newQueue[0]
+      return newQueue;
+    });
+  }, [shuffle]); // SOURCE_WORDS is stable, shuffle is memoized
 
   const onCorrectAnswer = useCallback(() => {
-    setLetterIndex((prevLetterIndex) => {
-      if (prevLetterIndex + 1 >= maxIndex) {
-        // Word completed
-        setWordQueue((prevQueue) => {
-          let newQueue = prevQueue.slice(1);
-          if (newQueue.length === 0) {
-            newQueue = shuffle(SOURCE_WORDS);
+    if (isLastLetter) {
+      // Word completed: the reveal effect below holds it, shows its picture,
+      // then moves on to the next word
+      setRevealPhase("holdingWord");
+    } else {
+      // Advance letter in current word
+      setLetterIndex((prevLetterIndex) => prevLetterIndex + 1);
+    }
+  }, [isLastLetter]);
+
+  // Tabs stay mounted in the background, so the reveal watches for focus itself
+  const isFocused = useIsFocused();
+  const wordPicture = BLENDING_IMAGE_SOURCES[currentWord]?.file;
+  // Goes from 0 to 180 as the card turns from the word to its picture
+  const flipProgress = useRef(new Animated.Value(0)).current;
+  const flipStyles = useMemo(
+    () => createCardFlipStyles(flipProgress),
+    [flipProgress],
+  );
+
+  // Runs the reveal one phase at a time. The cleanup cancels the phase's timer
+  // and flip, so nothing fires after unmount or once the phase has moved on.
+  useEffect(() => {
+    if (revealPhase === "spelling") {
+      return;
+    }
+
+    // The learner switched tab mid-reveal: skip to the next word now, so nothing
+    // runs in the background and they come back to a fresh word
+    if (!isFocused) {
+      goToNextWord();
+      return;
+    }
+
+    if (revealPhase === "holdingWord") {
+      const holdTimer = setTimeout(() => {
+        if (!wordPicture) {
+          if (__DEV__) {
+            console.warn(
+              `[Spelling] No picture for "${currentWord}" in BLENDING_IMAGE_SOURCES, skipping the flip`,
+            );
           }
-          // The useEffect above will handle setting currentWord from newQueue[0]
-          return newQueue;
-        });
-        return 0; // Reset letterIndex for the new word
-      } else {
-        // Advance letter in current word
-        return prevLetterIndex + 1;
-      }
+          goToNextWord();
+          return;
+        }
+        // The flip styles only apply while the picture shows, so this reset is never seen
+        flipProgress.setValue(0);
+        setRevealPhase("showingPicture");
+      }, WORD_REVEAL_TIMING.wordCompleteHoldMs);
+      return () => clearTimeout(holdTimer);
+    }
+
+    // "showingPicture": flip to the picture, leave it up, then the next word
+    const flip = Animated.timing(flipProgress, {
+      toValue: 180,
+      duration: WORD_REVEAL_TIMING.flipMs,
+      useNativeDriver: true,
     });
-  }, [maxIndex, shuffle]); // SOURCE_WORDS is stable, shuffle is memoized
+    flip.start();
+    const nextWordTimer = setTimeout(
+      goToNextWord,
+      WORD_REVEAL_TIMING.flipMs + WORD_REVEAL_TIMING.wordImageHoldMs,
+    );
+    return () => {
+      flip.stop();
+      clearTimeout(nextWordTimer);
+    };
+  }, [
+    revealPhase,
+    isFocused,
+    wordPicture,
+    currentWord,
+    goToNextWord,
+    flipProgress,
+  ]);
 
   // Keep the original structure but use useCallback for stability
   const createSpellingDestinationComponent = useCallback<
     DestinationFunction<DestinationCardFactoryProps>
-  >(({ word: propWord, index }: DestinationCardFactoryProps) => {
+  >(({ word: propWord, index, reveal }: DestinationCardFactoryProps) => {
     // This returns the hook that SpellingMultipleChoice calls on every render
     return function useSpellingDestination(
       isCardActive: boolean,
@@ -210,14 +354,19 @@ const Screen = () => {
       RefObject<ViewInstance | null>,
       RefObject<ViewInstance | null>,
     ] {
+      const isWordFinished = reveal.phase !== "spelling";
+      const isShowingPicture = reveal.phase === "showingPicture";
+      const WordPicture = BLENDING_IMAGE_SOURCES[propWord]?.file;
+
       // Memoised so the card keeps its identity between renders. A new
       // component on every render would remount the card and its audio
       // buttons, and a button releases its sound when it unmounts, so the
-      // word would be cut off as soon as a letter's sound stops.
+      // word would be cut off as soon as a letter's sound stops. It changes
+      // only when the card's state does: active, word finished, picture shown.
       const DestinationCard = useCallback(
         function DestinationCard() {
           const { isLowercase } = useLetterCase();
-          return (
+          const wordCard = (
             <View
               style={[styles.card, isCardActive && styles.cardActive]}
               ref={destinationContainerRef}
@@ -333,8 +482,40 @@ const Screen = () => {
               </View>
             </View>
           );
+
+          return (
+            <View
+              style={[
+                styles.cardFlipContainer,
+                isShowingPicture && styles.cardFlipContainerAbovePool,
+              ]}
+            >
+              {/* Front: the word. Once it's finished, its buttons are locked so
+                no new audio starts during the hold and the reveal. */}
+              <Animated.View
+                style={[
+                  styles.cardFace,
+                  isShowingPicture ? reveal.flipStyles.front : undefined,
+                ]}
+                pointerEvents={isWordFinished ? "none" : "auto"}
+              >
+                {wordCard}
+              </Animated.View>
+              {/* Back: the word's picture, mounted only for the reveal */}
+              {isShowingPicture && WordPicture && (
+                <Animated.View
+                  style={[StyleSheet.absoluteFill, reveal.flipStyles.back]}
+                  pointerEvents="none"
+                >
+                  <View style={[styles.card, styles.pictureCard]}>
+                    <WordPicture width="100%" height="100%" />
+                  </View>
+                </Animated.View>
+              )}
+            </View>
+          );
         },
-        [isCardActive],
+        [isCardActive, isWordFinished, isShowingPicture, WordPicture],
       );
 
       // Select the appropriate ref to return based on the current index
@@ -361,7 +542,9 @@ const Screen = () => {
     // Create destination component with current word and letter index
     const DestinationComponent = createSpellingDestinationComponent({
       word: currentWord,
-      index: letterIndex,
+      // While the card flips, it shows every letter of the word itself
+      index: revealPhase === "showingPicture" ? maxIndex : letterIndex,
+      reveal: { phase: revealPhase, flipStyles },
     });
 
     // Get the current letter that should be the correct answer
@@ -387,12 +570,17 @@ const Screen = () => {
         useDestinationComponent={DestinationComponent}
         gameSet={gameSet}
         onCorrectAnswer={onCorrectAnswer}
+        // The last letter hands over at once: the reveal runs its own hold
+        correctAnswerDelayMs={isLastLetter ? 0 : undefined}
         sectionColorTheme={sectionColor}
       />
     );
   }, [
     currentWord,
     letterIndex,
+    isLastLetter,
+    revealPhase,
+    flipStyles,
     onCorrectAnswer,
     createSpellingDestinationComponent,
   ]);
