@@ -332,9 +332,25 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
   const buttonRef = useRef<Reanimated.View>(null);
   const [buttonOrigin, setButtonOrigin] = useState<Position | null>(null);
 
+  // On a busy phone the home measures below can run late, after a drag
+  // has started. They would then find the answer under the finger instead
+  // of at home, and its next drop would land beside the circle. So they
+  // measure only while the answer rests at home, and otherwise try again a
+  // moment later. A spring back takes seconds to end at exactly 0, so
+  // within 1 dp counts as home.
+  const isAwayFromHome = useCallback(
+    (): boolean =>
+      Math.abs(translateX.value) > 1 || Math.abs(translateY.value) > 1,
+    [translateX, translateY],
+  );
+
   // Get button's original position
   useEffect(() => {
     const measureButton = () => {
+      if (buttonRef.current && isAwayFromHome()) {
+        setTimeout(measureButton, 100);
+        return;
+      }
       if (buttonRef.current) {
         buttonRef.current.measure((x, y, width, height, pageX, pageY) => {
           console.log(`Button ${item.id} measured at:`, {
@@ -353,7 +369,7 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
     // Slight delay to ensure component is rendered
     const timerId = setTimeout(measureButton, 100);
     return () => clearTimeout(timerId);
-  }, [item.id]);
+  }, [item.id, isAwayFromHome]);
 
   // The parent passes new callbacks on every render (a sound ending is
   // enough), so the wrong-answer timer below reads them from refs. As its
@@ -401,6 +417,10 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
 
     // Schedule measuring after layout
     const measureButton = () => {
+      if (buttonRef.current && isAwayFromHome()) {
+        setTimeout(measureButton, 100);
+        return;
+      }
       if (buttonRef.current) {
         buttonRef.current.measure((x, y, width, height, pageX, pageY) => {
           if (pageX > 0 && pageY > 0) {
@@ -421,7 +441,7 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
     // Use a slightly longer delay to ensure layout is complete
     const timerId = setTimeout(measureButton, 200);
     return () => clearTimeout(timerId);
-  }, [item.id, translateX, translateY, savedPosition]);
+  }, [item.id, translateX, translateY, savedPosition, isAwayFromHome]);
 
   // Function to stop breathing animation
   const stopAnimation = useCallback(() => {
