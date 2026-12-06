@@ -1,6 +1,5 @@
 import type { AudioPlayer } from "expo-audio";
 import { createAudioPlayer } from "expo-audio";
-import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useFocusEffect } from "expo-router";
 import React from "react";
 import type { ScrollViewInstance } from "react-native";
@@ -22,7 +21,11 @@ import {
 import { SECTION_COLORS } from "@/constants/routes";
 import { APP_COLORS } from "@/constants/routes";
 import { useGuideAudio } from "@/core/hooks/useGuideAudio";
-import { audioStoreActions, releasePlayer } from "@/core/store/audio";
+import {
+  audioStoreActions,
+  releasePlayer,
+  useAudioStore,
+} from "@/core/store/audio";
 import GuidanceAudioHeader from "@/ui/core/headers/guidance-audio";
 import { AnimatedAudioButton } from "@/ui/icons/animated-audio-button-wrapper";
 import type { ButtonColorProps } from "@/ui/icons/circular/color-scheme";
@@ -184,7 +187,6 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
         if (status.didJustFinish) {
           console.log("Audio finished");
           setIsPlaying(false);
-          deactivateKeepAwake("conversation-audio");
           audioStoreActions.clearCurrentSound();
           onAudioComplete?.();
           return;
@@ -195,7 +197,6 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
             "Playback stopped unexpectedly (isLoaded=true, but not playing and not finished).",
           );
           setIsPlaying(false);
-          deactivateKeepAwake("conversation-audio");
           audioStoreActions.clearCurrentSound();
           onAudioComplete?.();
         }
@@ -205,7 +206,6 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
       // finish the card, as expo-av did when it reported the sound unloaded.
       await audioStoreActions.registerSound(newSound, () => {
         setIsPlaying(false);
-        deactivateKeepAwake("conversation-audio");
         onAudioComplete?.();
       });
 
@@ -228,7 +228,6 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
     if (isPlayingState && !hasAutoPlayed.current) {
       console.log("State changed to playing, starting audio...");
       hasAutoPlayed.current = true;
-      activateKeepAwakeAsync("conversation-audio");
       playEnglishAudio();
     }
 
@@ -236,7 +235,6 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
       hasAutoPlayed.current = false;
       if (isPlaying) {
         setIsPlaying(false);
-        deactivateKeepAwake("conversation-audio");
         if (sound) {
           sound.removeAllListeners("playbackStatusUpdate");
           try {
@@ -246,6 +244,11 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
               `[ConversationCard ${gender}] Error stopping sound on state change:`,
               e,
             );
+          }
+          // removeAllListeners also removed the audio store's listener, so
+          // the store won't see this pause by itself
+          if (useAudioStore.getState().currentSound === sound) {
+            audioStoreActions.clearCurrentSound();
           }
         }
       }

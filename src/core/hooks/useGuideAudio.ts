@@ -1,6 +1,5 @@
 import type { AudioPlayer, AudioSource, AudioStatus } from "expo-audio";
 import { createAudioPlayer } from "expo-audio";
-import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -20,19 +19,6 @@ export const useGuideAudio = ({ screenName, module }: GuideAudioProps) => {
   const soundRef = useRef<AudioPlayer | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const isMountedRef = useRef(true);
-
-  // Keep screen awake while guidance audio is playing
-  useEffect(() => {
-    if (isPlaying) {
-      activateKeepAwakeAsync("guidance-audio");
-    } else {
-      deactivateKeepAwake("guidance-audio");
-    }
-
-    return () => {
-      deactivateKeepAwake("guidance-audio");
-    };
-  }, [isPlaying]);
 
   useEffect(() => {
     isMountedRef.current = true;
