@@ -82,6 +82,8 @@ const IS_SMALL_SCREEN = screenHeight < SMALL_SCREEN_THRESHOLD;
 const BUTTON_SIZE = IS_SMALL_SCREEN ? 60 : 80;
 const DRAG_DELAY_MS = 100;
 const INCORRECT_FEEDBACK_DURATION_MS = 2000;
+// How long a correctly placed letter stays on screen before onCorrectAnswer is called
+const CORRECT_ANSWER_DELAY_MS = 1500;
 const SPRING_CONFIG = {
   damping: 15,
   stiffness: 100,
@@ -635,6 +637,12 @@ interface AudioMultipleChoiceProps {
   buttonColor?: ButtonColorProps;
   sectionColorTheme?: any;
   onCorrectAnswer?: () => void;
+  // Wait between a correct drop and onCorrectAnswer. Drags stay locked meanwhile.
+  correctAnswerDelayMs?: number;
+  // Stops this round's letter sound when it turns true. The spelling screen
+  // lets a sound run on after a word's last letter, then sets this as the
+  // card flips to the word's picture.
+  shouldStopSound?: boolean;
 }
 
 const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
@@ -643,6 +651,8 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
   buttonColor = DEFAULT_BUTTON_COLOR,
   sectionColorTheme = DEFAULT_SECTION_COLOR,
   onCorrectAnswer = defaultOnCorrectAnswer,
+  correctAnswerDelayMs = CORRECT_ANSWER_DELAY_MS,
+  shouldStopSound = false,
 }) => {
   // State
   const [isCardActive, setIsCardActive] = useState<boolean>(false);
@@ -657,6 +667,16 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
 
   // Refs
   const currentSound = useRef<AudioPlayer | null>(null);
+  const correctAnswerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Don't report a correct answer after this round has left the screen
+  useEffect(() => {
+    return () => {
+      if (correctAnswerTimer.current) {
+        clearTimeout(correctAnswerTimer.current);
+      }
+    };
+  }, []);
 
   // Setup destination component
   const [DestinationComponent, dropCircleRef, destinationContainerRef] =
@@ -832,6 +852,14 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The parent asks for this round's letter sound to stop (see shouldStopSound)
+  useEffect(() => {
+    if (!shouldStopSound || !currentSound.current) return;
+    releasePlayer(currentSound.current);
+    currentSound.current = null;
+    setPlayingButtonId(null);
+  }, [shouldStopSound]);
+
   // Clean up sound when component unmounts
   useEffect(() => {
     console.log(`[TRACE] AudioMultipleChoice - Sound cleanup effect mounted`);
@@ -977,18 +1005,18 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
 
         if (isCorrect) {
           console.log(
-            `[EVENT] Button ${buttonId} - Correct answer, will call onCorrectAnswer in 1.5s`,
+            `[EVENT] Button ${buttonId} - Correct answer, will call onCorrectAnswer in ${correctAnswerDelayMs}ms`,
           );
-          setTimeout(() => {
-            if (currentSound.current) {
-              releasePlayer(currentSound.current);
-              currentSound.current = null;
-            }
-            setPlayingButtonId(null);
+          correctAnswerTimer.current = setTimeout(() => {
+            correctAnswerTimer.current = null;
+            // A letter sound that is still playing isn't cut here. The parent
+            // decides when it ends: the spelling screen replaces this round
+            // for the next letter (the unmount cleanup releases the sound),
+            // or after the last letter lets it run on until shouldStopSound.
             if (onCorrectAnswer) {
               onCorrectAnswer();
             }
-          }, 1500);
+          }, correctAnswerDelayMs);
         } else {
           // Incorrect answer, feedback is handled by DraggableButton's useEffect
           // The DraggableButton will call this handleDragEnd again with isInTarget: false
@@ -1002,7 +1030,12 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
         }
       }
     },
-    [gameSet.correctAnswerId, onCorrectAnswer, placedButtonId],
+    [
+      gameSet.correctAnswerId,
+      onCorrectAnswer,
+      placedButtonId,
+      correctAnswerDelayMs,
+    ],
   );
 
   // Prepare available buttons
