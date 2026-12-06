@@ -120,7 +120,19 @@ const getTextAlign = (languageCode: LanguageCode) => {
   }
 };
 
-const LanguageSelectionScreen = () => {
+type LanguageSelectionScreenProps = {
+  /**
+   * Called right after the confirmed language is saved. On first launch Home
+   * shows this screen in its own place and swaps back by itself once a
+   * language is saved, so it passes nothing. The change-language screen
+   * (src/app/language.tsx) is its own route and uses this to leave.
+   */
+  onConfirmed?: () => void;
+};
+
+const LanguageSelectionScreen = ({
+  onConfirmed,
+}: LanguageSelectionScreenProps) => {
   const setLanguage = useUser.use.setLanguage();
   const { playSound, cleanup } = useSound();
 
@@ -193,6 +205,7 @@ const LanguageSelectionScreen = () => {
     if (!selectedLanguageCode || !hasPlayedConfirmationAudio) return;
     setLanguage(selectedLanguageCode);
     console.log(`Language saved to store: ${selectedLanguageCode}`);
+    onConfirmed?.();
   };
 
   // Render Step 1: Language Selection Screen

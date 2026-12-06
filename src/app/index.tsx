@@ -46,13 +46,13 @@ const buttonColorProps: ButtonColorProps = {
 };
 
 const HomeHeader = () => {
-  const { setLanguage } = useUser();
-
   return (
     <View>
       <Pressable
         onPress={() => {
-          setLanguage("DEFAULT");
+          // Open the language screen on top of Home. The saved language stays
+          // until a new one is confirmed there, so going back keeps it.
+          router.push("/language");
         }}
       >
         <View style={{ paddingLeft: 25 }}>
@@ -116,7 +116,9 @@ const Home = () => {
   const { language, addCompletedLevel, levelsCompleted, removeCompletedLevel } =
     useUser();
 
-  // Show language selection if no language is selected
+  // First launch: no language saved yet, so show the language screen in
+  // Home's place. Home comes back by itself once a language is saved.
+  // (Changing the language later opens the separate /language screen.)
   if (language === "DEFAULT") {
     return <LanguageSelectionScreen />;
   }
