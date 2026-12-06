@@ -913,7 +913,7 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
         });
 
         // Register with global audio store; clear the ring at once if another sound stops this one
-        await audioStoreActions.registerSound(sound, () => {
+        audioStoreActions.registerSound(sound, () => {
           if (isHandled) return;
           isHandled = true;
 

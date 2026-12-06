@@ -221,7 +221,7 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
 
       // Register with global audio store. When another sound stops this one,
       // finish the card, as expo-av did when it reported the sound unloaded.
-      await audioStoreActions.registerSound(newSound, finishCard);
+      audioStoreActions.registerSound(newSound, finishCard);
 
       newSound.play();
     } catch (error: unknown) {

@@ -122,7 +122,7 @@ export const useGuideAudio = ({ screenName, module }: GuideAudioProps) => {
           );
 
           // Register with global audio store; end guidance if another sound stops this clip
-          await audioStoreActions.registerSound(newSound, () => {
+          audioStoreActions.registerSound(newSound, () => {
             if (soundRef.current === newSound) {
               soundRef.current = null;
             }

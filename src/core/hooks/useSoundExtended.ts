@@ -89,7 +89,7 @@ const useSound = () => {
           });
 
           // Register with global audio store
-          await audioStoreActions.registerSound(soundResponse);
+          audioStoreActions.registerSound(soundResponse);
 
           if (generation !== playGenerationRef.current) {
             releasePlayer(soundResponse);
