@@ -69,7 +69,10 @@ export type GameSet = {
   }[];
 };
 
-export type DestinationComponentType = () => ReactElement;
+// The card letters are dropped on, as a rendered element, not a component, so
+// the card never remounts and cuts off its sound (see DestinationElement in
+// audio-multiple-choice-component)
+export type DestinationElement = ReactElement;
 
 // ------------------------------------------------------------
 // CONSTANTS
@@ -562,7 +565,7 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
 const DefaultUseDestinationComponent = (
   isCardActive: boolean,
 ): [
-  DestinationComponentType,
+  DestinationElement,
   RefObject<ViewInstance | null>,
   RefObject<ViewInstance | null>,
 ] => {
@@ -608,25 +611,21 @@ const DefaultUseDestinationComponent = (
   const dropCircleRef = useRef<ViewInstance>(null);
   const destinationContainerRef = useRef<ViewInstance>(null); // New ref for entire destination area
 
-  // Use memo to prevent unnecessary re-renders
-
-  const DestinationComponent = React.useCallback(
-    () => (
-      <View style={styles.flashcardContainer}>
-        <View
-          style={[styles.flashcard, isCardActive && styles.flashcardActive]}
-          ref={destinationContainerRef}
-        >
-          <View style={styles.dropCircleContainer}>
-            <View ref={dropCircleRef} style={styles.emptyDropCircle} />
-          </View>
+  // An element, not a component (see DestinationElement)
+  const destination = (
+    <View style={styles.flashcardContainer}>
+      <View
+        style={[styles.flashcard, isCardActive && styles.flashcardActive]}
+        ref={destinationContainerRef}
+      >
+        <View style={styles.dropCircleContainer}>
+          <View ref={dropCircleRef} style={styles.emptyDropCircle} />
         </View>
       </View>
-    ),
-    [isCardActive], // eslint-disable-line react-hooks/exhaustive-deps
+    </View>
   );
 
-  return [DestinationComponent, dropCircleRef, destinationContainerRef];
+  return [destination, dropCircleRef, destinationContainerRef];
 };
 
 // ------------------------------------------------------------
@@ -685,7 +684,7 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
   }, []);
 
   // Setup destination component
-  const [DestinationComponent, dropCircleRef, destinationContainerRef] =
+  const [destination, dropCircleRef, destinationContainerRef] =
     useDestinationComponent(isCardActive);
 
   // Styles
@@ -1054,7 +1053,7 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
 
   return (
     <GestureHandlerRootView style={styles.container}>
-      <DestinationComponent />
+      {destination}
 
       {/* Button Pool */}
       <View style={styles.buttonPool}>
