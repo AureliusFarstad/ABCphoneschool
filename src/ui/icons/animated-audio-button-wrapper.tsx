@@ -24,6 +24,10 @@ type AnimatedAudioButtonProps = {
   breatheDuration?: number;
   onPress?: () => void;
   disabled?: boolean;
+  // Stops this button's sound when it turns true, for a button that stays
+  // mounted but whose sound must end, e.g. on the spelling card as it flips
+  // over to the word's picture
+  shouldStopSound?: boolean;
 };
 
 export const AnimatedAudioButton = ({
@@ -36,6 +40,7 @@ export const AnimatedAudioButton = ({
   breatheDuration = 2000,
   onPress,
   disabled,
+  shouldStopSound = false,
 }: AnimatedAudioButtonProps) => {
   // This button's own player. A ref, not state, so that a second tap that
   // comes before React re-renders still finds and releases the first player.
@@ -60,10 +65,17 @@ export const AnimatedAudioButton = ({
   // Release the player when the button unmounts
   React.useEffect(() => releaseOwnPlayer, [releaseOwnPlayer]);
 
-  const stopAnimation = () => {
+  const stopAnimation = React.useCallback(() => {
     cancelAnimation(borderOpacity);
     borderOpacity.value = withTiming(0, { duration: 500 });
-  };
+  }, [borderOpacity]);
+
+  // The owner asks for this button's sound to stop (see shouldStopSound)
+  React.useEffect(() => {
+    if (!shouldStopSound || !playerRef.current) return;
+    releaseOwnPlayer();
+    stopAnimation();
+  }, [shouldStopSound, releaseOwnPlayer, stopAnimation]);
 
   const startBreathingAnimation = () => {
     borderOpacity.value = withSequence(

@@ -20,7 +20,7 @@ import { BLENDING_IMAGE_SOURCES } from "@/assets/blending/image-sources";
 import { APP_COLORS, SECTION_COLORS } from "@/constants/routes";
 import { useGuideAudio } from "@/core/hooks/useGuideAudio";
 import type {
-  DestinationComponentType,
+  DestinationElement,
   GameSet,
 } from "@/ui/components/audio-multiple-choice-component";
 import SpellingMultipleChoice from "@/ui/components/spelling-multiple-choice-component";
@@ -186,7 +186,7 @@ type DestinationFunction<T> = (
 ) => (
   isCardActive: boolean,
 ) => [
-  DestinationComponentType,
+  DestinationElement,
   RefObject<ViewInstance | null>,
   RefObject<ViewInstance | null>,
 ];
@@ -350,7 +350,7 @@ const Screen = () => {
     return function useSpellingDestination(
       isCardActive: boolean,
     ): [
-      DestinationComponentType,
+      DestinationElement,
       RefObject<ViewInstance | null>,
       RefObject<ViewInstance | null>,
     ] {
@@ -358,164 +358,167 @@ const Screen = () => {
       const isShowingPicture = reveal.phase === "showingPicture";
       const WordPicture = BLENDING_IMAGE_SOURCES[propWord]?.file;
 
-      // Memoised so the card keeps its identity between renders. A new
-      // component on every render would remount the card and its audio
-      // buttons, and a button releases its sound when it unmounts, so the
-      // word would be cut off as soon as a letter's sound stops. It changes
-      // only when the card's state does: active, word finished, picture shown.
-      const DestinationCard = useCallback(
-        function DestinationCard() {
-          const { isLowercase } = useLetterCase();
-          const wordCard = (
-            <View
-              style={[styles.card, isCardActive && styles.cardActive]}
-              ref={destinationContainerRef}
-            >
-              <View style={styles.earButtonWrapper}>
-                <AnimatedAudioButton
-                  audioSource={requireEnglishAudioForWord(propWord)}
-                  width={IS_SMALL_SCREEN ? 100 : 120}
-                  height={IS_SMALL_SCREEN ? 100 : 120}
-                >
-                  <EarButton {...buttonColorProps} />
-                </AnimatedAudioButton>
-              </View>
-              <View style={styles.buttonRow}>
-                {/* FIRST BUTTON - Always use firstButtonRef */}
-                <View
-                  style={[
-                    index === 0 && styles.dropSmallEarButton,
-                    index > 0 && styles.smallbuttonWrapper,
-                  ]}
-                  ref={firstButtonRef}
-                >
-                  <AnimatedAudioButton
-                    audioSource={
-                      ALPHABET_AUDIO_SOURCES[(propWord as string)[0]]?.sound
-                    }
-                    width={DESTINATION_BUTTON_SIZE}
-                    height={DESTINATION_BUTTON_SIZE}
-                  >
-                    {index > 0 ? (
-                      <View style={styles.letterCircle}>
-                        <Text style={styles.letterStyle}>
-                          {isLowercase
-                            ? (propWord as string)[0].toLowerCase()
-                            : (propWord as string)[0].toUpperCase()}
-                        </Text>
-                      </View>
-                    ) : (
-                      <EarButton
-                        {...(index === 0
-                          ? activeSmallButtonColorProps
-                          : smallButtonColorProps)}
-                      />
-                    )}
-                  </AnimatedAudioButton>
-                </View>
-                {/* SECOND BUTTON - Always use secondButtonRef */}
-                <View
-                  style={[
-                    index === 1 && styles.dropSmallEarButton,
-                    index < 1 && styles.smallEarButton,
-                    index > 1 && styles.smallbuttonWrapper,
-                  ]}
-                  ref={secondButtonRef}
-                >
-                  <AnimatedAudioButton
-                    audioSource={
-                      ALPHABET_AUDIO_SOURCES[(propWord as string)[1]]?.sound
-                    }
-                    width={DESTINATION_BUTTON_SIZE}
-                    height={DESTINATION_BUTTON_SIZE}
-                  >
-                    {index > 1 ? (
-                      <View style={styles.letterCircle}>
-                        <Text style={styles.letterStyle}>
-                          {isLowercase
-                            ? (propWord as string)[1].toLowerCase()
-                            : (propWord as string)[1].toUpperCase()}
-                        </Text>
-                      </View>
-                    ) : (
-                      <EarButton
-                        {...(index === 1
-                          ? activeSmallButtonColorProps
-                          : smallButtonColorProps)}
-                      />
-                    )}
-                  </AnimatedAudioButton>
-                </View>
-                {/* THIRD BUTTON - Always use thirdButtonRef */}
-                <View
-                  style={[
-                    index === 2 && styles.dropSmallEarButton,
-                    index < 2 && styles.smallEarButton,
-                    index > 2 && styles.smallbuttonWrapper,
-                  ]}
-                  ref={thirdButtonRef}
-                >
-                  <AnimatedAudioButton
-                    audioSource={
-                      ALPHABET_AUDIO_SOURCES[(propWord as string)[2]]?.sound
-                    }
-                    width={DESTINATION_BUTTON_SIZE}
-                    height={DESTINATION_BUTTON_SIZE}
-                  >
-                    {index > 2 ? (
-                      <View style={styles.letterCircle}>
-                        <Text style={styles.letterStyle}>
-                          {isLowercase
-                            ? (propWord as string)[2].toLowerCase()
-                            : (propWord as string)[2].toUpperCase()}
-                        </Text>
-                      </View>
-                    ) : (
-                      <EarButton
-                        {...(index === 2
-                          ? activeSmallButtonColorProps
-                          : smallButtonColorProps)}
-                      />
-                    )}
-                  </AnimatedAudioButton>
-                </View>
-              </View>
-            </View>
-          );
+      const { isLowercase } = useLetterCase();
 
-          return (
+      // The card is an element, not a component made here, so React updates it
+      // in place when its state changes (lit up for a drag, word finished,
+      // picture shown) instead of remounting it. A remount would remount its
+      // audio buttons too, and a button releases its sound when it unmounts,
+      // so a word playing on the card would be cut off as soon as a letter
+      // was dragged. As the card also stays mounted when it flips over, its
+      // buttons stop their own sound then (shouldStopSound), like the letter
+      // sound, so no sound plays on over the word's picture.
+      const wordCard = (
+        <View
+          style={[styles.card, isCardActive && styles.cardActive]}
+          ref={destinationContainerRef}
+        >
+          <View style={styles.earButtonWrapper}>
+            <AnimatedAudioButton
+              shouldStopSound={isShowingPicture}
+              audioSource={requireEnglishAudioForWord(propWord)}
+              width={IS_SMALL_SCREEN ? 100 : 120}
+              height={IS_SMALL_SCREEN ? 100 : 120}
+            >
+              <EarButton {...buttonColorProps} />
+            </AnimatedAudioButton>
+          </View>
+          <View style={styles.buttonRow}>
+            {/* FIRST BUTTON - Always use firstButtonRef */}
             <View
               style={[
-                styles.cardFlipContainer,
-                isShowingPicture && styles.cardFlipContainerAbovePool,
+                index === 0 && styles.dropSmallEarButton,
+                index > 0 && styles.smallbuttonWrapper,
               ]}
+              ref={firstButtonRef}
             >
-              {/* Front: the word. Once it's finished, its buttons are locked so
-                no new audio starts during the hold and the reveal. */}
-              <Animated.View
-                style={[
-                  styles.cardFace,
-                  isShowingPicture ? reveal.flipStyles.front : undefined,
-                ]}
-                pointerEvents={isWordFinished ? "none" : "auto"}
+              <AnimatedAudioButton
+                shouldStopSound={isShowingPicture}
+                audioSource={
+                  ALPHABET_AUDIO_SOURCES[(propWord as string)[0]]?.sound
+                }
+                width={DESTINATION_BUTTON_SIZE}
+                height={DESTINATION_BUTTON_SIZE}
               >
-                {wordCard}
-              </Animated.View>
-              {/* Back: the word's picture, mounted only for the reveal */}
-              {isShowingPicture && WordPicture && (
-                <Animated.View
-                  style={[StyleSheet.absoluteFill, reveal.flipStyles.back]}
-                  pointerEvents="none"
-                >
-                  <View style={[styles.card, styles.pictureCard]}>
-                    <WordPicture width="100%" height="100%" />
+                {index > 0 ? (
+                  <View style={styles.letterCircle}>
+                    <Text style={styles.letterStyle}>
+                      {isLowercase
+                        ? (propWord as string)[0].toLowerCase()
+                        : (propWord as string)[0].toUpperCase()}
+                    </Text>
                   </View>
-                </Animated.View>
-              )}
+                ) : (
+                  <EarButton
+                    {...(index === 0
+                      ? activeSmallButtonColorProps
+                      : smallButtonColorProps)}
+                  />
+                )}
+              </AnimatedAudioButton>
             </View>
-          );
-        },
-        [isCardActive, isWordFinished, isShowingPicture, WordPicture],
+            {/* SECOND BUTTON - Always use secondButtonRef */}
+            <View
+              style={[
+                index === 1 && styles.dropSmallEarButton,
+                index < 1 && styles.smallEarButton,
+                index > 1 && styles.smallbuttonWrapper,
+              ]}
+              ref={secondButtonRef}
+            >
+              <AnimatedAudioButton
+                shouldStopSound={isShowingPicture}
+                audioSource={
+                  ALPHABET_AUDIO_SOURCES[(propWord as string)[1]]?.sound
+                }
+                width={DESTINATION_BUTTON_SIZE}
+                height={DESTINATION_BUTTON_SIZE}
+              >
+                {index > 1 ? (
+                  <View style={styles.letterCircle}>
+                    <Text style={styles.letterStyle}>
+                      {isLowercase
+                        ? (propWord as string)[1].toLowerCase()
+                        : (propWord as string)[1].toUpperCase()}
+                    </Text>
+                  </View>
+                ) : (
+                  <EarButton
+                    {...(index === 1
+                      ? activeSmallButtonColorProps
+                      : smallButtonColorProps)}
+                  />
+                )}
+              </AnimatedAudioButton>
+            </View>
+            {/* THIRD BUTTON - Always use thirdButtonRef */}
+            <View
+              style={[
+                index === 2 && styles.dropSmallEarButton,
+                index < 2 && styles.smallEarButton,
+                index > 2 && styles.smallbuttonWrapper,
+              ]}
+              ref={thirdButtonRef}
+            >
+              <AnimatedAudioButton
+                shouldStopSound={isShowingPicture}
+                audioSource={
+                  ALPHABET_AUDIO_SOURCES[(propWord as string)[2]]?.sound
+                }
+                width={DESTINATION_BUTTON_SIZE}
+                height={DESTINATION_BUTTON_SIZE}
+              >
+                {index > 2 ? (
+                  <View style={styles.letterCircle}>
+                    <Text style={styles.letterStyle}>
+                      {isLowercase
+                        ? (propWord as string)[2].toLowerCase()
+                        : (propWord as string)[2].toUpperCase()}
+                    </Text>
+                  </View>
+                ) : (
+                  <EarButton
+                    {...(index === 2
+                      ? activeSmallButtonColorProps
+                      : smallButtonColorProps)}
+                  />
+                )}
+              </AnimatedAudioButton>
+            </View>
+          </View>
+        </View>
+      );
+
+      const destinationCard = (
+        <View
+          style={[
+            styles.cardFlipContainer,
+            isShowingPicture && styles.cardFlipContainerAbovePool,
+          ]}
+        >
+          {/* Front: the word. Once it's finished, its buttons are locked so
+            no new audio starts during the hold and the reveal. */}
+          <Animated.View
+            style={[
+              styles.cardFace,
+              isShowingPicture ? reveal.flipStyles.front : undefined,
+            ]}
+            pointerEvents={isWordFinished ? "none" : "auto"}
+          >
+            {wordCard}
+          </Animated.View>
+          {/* Back: the word's picture, mounted only for the reveal */}
+          {isShowingPicture && WordPicture && (
+            <Animated.View
+              style={[StyleSheet.absoluteFill, reveal.flipStyles.back]}
+              pointerEvents="none"
+            >
+              <View style={[styles.card, styles.pictureCard]}>
+                <WordPicture width="100%" height="100%" />
+              </View>
+            </Animated.View>
+          )}
+        </View>
       );
 
       // Select the appropriate ref to return based on the current index
@@ -528,7 +531,7 @@ const Screen = () => {
         activeDropRef = thirdButtonRef;
       }
 
-      return [DestinationCard, activeDropRef, destinationContainerRef];
+      return [destinationCard, activeDropRef, destinationContainerRef];
     };
   }, []);
 
