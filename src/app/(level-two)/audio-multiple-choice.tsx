@@ -542,8 +542,16 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
 
         isDragging.value = false;
 
+        // The snap to the circle is worked out from the answer's home and
+        // the circle's place, which are measured a moment after they appear
+        // on screen (the home each round, the circle when the screen opens).
+        // A quick drag on a slow phone can beat those measures: that drop is
+        // a miss, so the answer springs back and nothing is counted.
+        const landsInCircle =
+          isInDropArea && targetPosition !== null && buttonOrigin !== null;
+
         // If we're in the drop area and have a valid target position, snap to target
-        if (isInDropArea && targetPosition && buttonOrigin) {
+        if (landsInCircle) {
           // Calculate center points
           const targetCenterX =
             targetPosition.x + (targetPosition.width || BUTTON_SIZE) / 2;
@@ -568,10 +576,7 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
         }
 
         // Notify parent component
-        runOnJS(onDragEnd)(
-          { x: droppedX, y: droppedY },
-          isInDropArea && targetPosition !== null,
-        );
+        runOnJS(onDragEnd)({ x: droppedX, y: droppedY }, landsInCircle);
       }
     });
 
