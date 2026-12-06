@@ -7,7 +7,7 @@ import { ALPHABET_AUDIO_SOURCES } from "@/assets/alphabet/alphabet_sounds";
 import { APP_COLORS } from "@/constants/routes";
 import { useGuideAudio } from "@/core/hooks/useGuideAudio";
 import { Pressable, SafeAreaView, Text, TouchableOpacity, View } from "@/ui";
-import OverlayLetterAnimation from "@/ui/components/letter-formation/overlay-letter-animation";
+import OverlayLetterAnimation from "@/ui/components/letter-animation/overlay-letter-animation";
 import GuidanceAudioHeader from "@/ui/core/headers/guidance-audio";
 import { useLetterCase } from "@/ui/core/headers/letter-case-context";
 import { AnimatedAudioButton } from "@/ui/icons/animated-audio-button-wrapper";
@@ -100,6 +100,13 @@ const LetterFormation = () => {
   }, [activeLetter, isLowercase]);
 
   const [isAnimating, setIsAnimating] = useState(false);
+
+  // The overlay is keyed by animationLetter, so a new letter or case remounts
+  // it and an animation that was playing never reports its end.
+  useEffect(() => {
+    setIsAnimating(false);
+  }, [animationLetter]);
+
   const [isOverlayAnimation, setIsOverlayAnimation] = useState(true);
   const onAnimationStart = () => {
     setIsAnimating(true);
