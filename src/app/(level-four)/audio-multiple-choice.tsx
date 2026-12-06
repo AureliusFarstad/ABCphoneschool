@@ -769,17 +769,22 @@ const DraggableAudioGame: React.FC = () => {
     async (audioFile: any, buttonId: string): Promise<void> => {
       console.log("Playing audio for button:", buttonId);
 
+      // Let go of this component's previous clip before stopping it, so its
+      // onStop below leaves the ring alone. Otherwise a restart (the same
+      // button tapped again) turns the ring off for a moment.
+      const previousSound = currentSound.current;
+      currentSound.current = null;
+
       // Stop any currently playing audio globally
       await audioStoreActions.stopAllAudio();
 
       // Stop any currently playing audio from this component
-      if (currentSound.current) {
+      if (previousSound) {
         try {
-          releasePlayer(currentSound.current);
+          releasePlayer(previousSound);
         } catch (e) {
           // Ignore error cleaning up previous sound
         }
-        currentSound.current = null;
       }
 
       // Set this button as the playing one
@@ -836,10 +841,10 @@ const DraggableAudioGame: React.FC = () => {
           if (isHandled) return;
           isHandled = true;
 
+          // A clip playAudio has let go of no longer owns the ring
+          if (currentSound.current !== sound) return;
+          currentSound.current = null;
           setPlayingButtonId((prevId) => (prevId === buttonId ? null : prevId));
-          if (currentSound.current === sound) {
-            currentSound.current = null;
-          }
         });
 
         // Add a safety timeout
