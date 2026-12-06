@@ -1,6 +1,7 @@
 import type { AudioSource } from "expo-audio";
 import React, { createContext, useContext } from "react";
 
+import { APP_COLORS } from "@/constants/routes";
 import { AnimatedAudioButton } from "@/ui/icons/animated-audio-button-wrapper";
 import { PulsingButtonWrapper } from "@/ui/icons/pulsing-button-wrapper";
 
@@ -55,6 +56,8 @@ export const PromptAudioButton = ({
       <PulsingButtonWrapper
         isActive={promptState.isAwaitingPrompt}
         nudgeKey={promptState.promptNudgeCount}
+        // Green, the app's "press here" colour, chosen by the maintainer
+        color={APP_COLORS.green}
         width={width}
         height={height}
       >

@@ -12,9 +12,9 @@ import Animated, {
 
 import { SECTION_COLORS } from "@/constants/routes";
 
-// The "tap me" ring, first designed for the language selection screen's
-// confirmation button.
-const PULSE_BORDER_COLOR = SECTION_COLORS.speaking.primary;
+// The default "tap me" ring colour, first designed for the language selection
+// screen's confirmation button. Other screens can pass their own `color`.
+const DEFAULT_PULSE_COLOR = SECTION_COLORS.speaking.primary;
 const PULSE_BORDER_WIDTH = 4;
 const PULSE_DURATION = 1500;
 
@@ -60,6 +60,8 @@ type PulsingButtonWrapperProps = {
    * flashes. The value it mounts with plays nothing.
    */
   nudgeKey?: number;
+  /** Ring colour. Defaults to the language screen's yellow. */
+  color?: string;
   /** Size of the wrapped button; the ring is drawn just outside it. */
   width: number;
   height: number;
@@ -73,6 +75,7 @@ type PulsingButtonWrapperProps = {
 export const PulsingButtonWrapper = ({
   isActive,
   nudgeKey = 0,
+  color = DEFAULT_PULSE_COLOR,
   width,
   height,
   children,
@@ -143,6 +146,7 @@ export const PulsingButtonWrapper = ({
             width: ringWidth,
             height: ringHeight,
             borderRadius: ringWidth / 2,
+            borderColor: color,
           },
           ringStyle,
         ]}
@@ -160,6 +164,5 @@ const styles = StyleSheet.create({
   ring: {
     position: "absolute",
     borderWidth: PULSE_BORDER_WIDTH,
-    borderColor: PULSE_BORDER_COLOR,
   },
 });
