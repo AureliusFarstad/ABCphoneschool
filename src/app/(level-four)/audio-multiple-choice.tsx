@@ -355,6 +355,17 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
     return () => clearTimeout(timerId);
   }, [item.id]);
 
+  // The parent passes new callbacks on every render (a sound ending is
+  // enough), so the wrong-answer timer below reads them from refs. As its
+  // dependencies, they restarted the timer on each render, and the 2 s
+  // feedback could run on for longer.
+  const onDragEndRef = useRef(onDragEnd);
+  const onMarkDisabledRef = useRef(onMarkDisabled);
+  useEffect(() => {
+    onDragEndRef.current = onDragEnd;
+    onMarkDisabledRef.current = onMarkDisabled;
+  });
+
   // Reset incorrect button after feedback duration
   useEffect(() => {
     let timeoutId: number | undefined;
@@ -366,11 +377,12 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
         translateY.value = withSpring(0, SPRING_CONFIG);
 
         // Notify parent component about the reset
-        runOnJS(onDragEnd)({ x: 0, y: 0 }, false);
+        runOnJS(onDragEndRef.current)({ x: 0, y: 0 }, false);
 
         // Mark the button as disabled
-        if (onMarkDisabled) {
-          runOnJS(onMarkDisabled)(item.id);
+        const markDisabled = onMarkDisabledRef.current;
+        if (markDisabled) {
+          runOnJS(markDisabled)(item.id);
         }
       }, INCORRECT_FEEDBACK_DURATION_MS);
     }
@@ -379,15 +391,7 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
     return () => {
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, [
-    isPlaced,
-    isCorrect,
-    onDragEnd,
-    onMarkDisabled,
-    item.id,
-    translateX,
-    translateY,
-  ]);
+  }, [isPlaced, isCorrect, item.id, translateX, translateY]);
 
   useEffect(() => {
     // Immediately reset position to origin when key/item changes
