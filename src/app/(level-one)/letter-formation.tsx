@@ -100,6 +100,13 @@ const LetterFormation = () => {
   }, [activeLetter, isLowercase]);
 
   const [isAnimating, setIsAnimating] = useState(false);
+
+  // The overlay is keyed by animationLetter, so a new letter or case remounts
+  // it and an animation that was playing never reports its end.
+  useEffect(() => {
+    setIsAnimating(false);
+  }, [animationLetter]);
+
   const [isOverlayAnimation, setIsOverlayAnimation] = useState(true);
   const onAnimationStart = () => {
     setIsAnimating(true);
