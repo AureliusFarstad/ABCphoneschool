@@ -109,7 +109,12 @@ const InteractiveVideoPlayer = ({
   const [currentSegmentIndex, setCurrentSegmentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showOverlay, setShowOverlay] = useState(true);
-  const [svgContent, setSvgContent] = useState<string | null>(null);
+  // Derived rather than set in an effect, so the player gets the new slide in
+  // the same render as the index change, before the new segment starts
+  const svgContent: string | undefined =
+    animationCollection.svgatorDict[
+      animationCollection.segments[currentSegmentIndex].svgatorDictKey
+    ];
 
   // State for video container dimensions
   const [videoContainerLayout, setVideoContainerLayout] = useState<{
@@ -156,96 +161,86 @@ const InteractiveVideoPlayer = ({
     };
   }, []);
 
-  // 1. Segment loading useEffect - loads content and auto-plays if needed
-  useEffect(() => {
-    if (!animationCollection) return;
+  // Bumped each time a segment starts and on pause, so a timer or audio
+  // callback from an earlier run can't mark the current run complete
+  const runTokenRef = useRef(0);
 
-    // Get the current segment
-    const segment = animationCollection.segments[currentSegmentIndex];
-    setSvgContent(animationCollection.svgatorDict[segment.svgatorDictKey]);
+  // Set by the auto-advance so effect 2 starts the segment at this index
+  const autoStartIndexRef = useRef<number | null>(null);
 
-    // Clear any pending timers
+  const clearTimers = useCallback(() => {
     if (nextSegmentTimerRef.current) {
       clearTimeout(nextSegmentTimerRef.current);
       nextSegmentTimerRef.current = null;
     }
-
     if (animationTimerRef.current) {
       clearTimeout(animationTimerRef.current);
       animationTimerRef.current = null;
     }
+  }, []);
 
-    // Stop any existing audio
-    stopSound();
+  // The only place a segment starts: restart its animation and play its audio once.
+  // Called by the Play button and by the auto-advance.
+  const startSegment = useCallback(
+    (index: number) => {
+      const segment = animationCollection.segments[index];
+      const runToken = ++runTokenRef.current;
+      const isCurrentRun = () => runTokenRef.current === runToken;
 
-    // Reset completion tracking
-    setAudioCompleted(false);
-
-    // IMPORTANT: For animation with duration 0, immediately set as completed
-    // Do this BEFORE any other animation logic
-    if (segment.animationDuration === 0) {
-      console.log("Setting animation completed to true for zero duration");
-      setAnimationCompleted(true);
-    } else {
-      // Only reset animation completed if we have an actual animation
+      clearTimers();
+      setAudioCompleted(false);
       setAnimationCompleted(false);
-    }
 
-    // Auto-play for any segment change if we're in playing mode
-    if (isPlaying && currentSegmentIndex > 0) {
-      // Short timeout to ensure content is loaded
-      const timeoutId = setTimeout(() => {
-        setShowOverlay(false);
+      playerRef.current?.restart();
 
-        // Only start animation if it has a duration
-        if (segment.animationDuration > 0 && playerRef.current) {
-          playerRef.current.play();
-
-          // Set a timer to mark animation as complete after the duration
-          animationTimerRef.current = setTimeout(() => {
-            console.log("Animation timer completed");
+      // The duration timer is the main "animation done" signal; SVGator's
+      // 'end' event (handleAnimationComplete) can only make it sooner
+      if (segment.animationDuration > 0) {
+        animationTimerRef.current = setTimeout(() => {
+          if (isCurrentRun()) {
             setAnimationCompleted(true);
-          }, segment.animationDuration);
-        } else {
-          setAnimationCompleted(true);
-        }
+          }
+        }, segment.animationDuration);
+      } else {
+        setAnimationCompleted(true);
+      }
 
-        // Play audio
-        if (segment.audio) {
-          playSound(segment.audio)
-            .then((sound) => {
-              if (sound) {
-                sound.addListener("playbackStatusUpdate", (status) => {
-                  if (status.isLoaded && status.didJustFinish) {
-                    console.log("Audio completed");
-                    setAudioCompleted(true);
-                  }
-                });
+      if (segment.audio) {
+        playSound(segment.audio)
+          .then((sound) => {
+            sound?.addListener("playbackStatusUpdate", (status) => {
+              if (status.isLoaded && status.didJustFinish && isCurrentRun()) {
+                setAudioCompleted(true);
               }
-            })
-            .catch((error) => {
-              console.error("Error playing sound:", error);
-              setAudioCompleted(true);
             });
-        } else {
-          setAudioCompleted(true);
-        }
-      }, 50);
+          })
+          .catch((error) => {
+            console.error("Error playing sound:", error);
+            if (isCurrentRun()) {
+              setAudioCompleted(true);
+            }
+          });
+      } else {
+        setAudioCompleted(true);
+      }
+    },
+    [animationCollection, playSound, clearTimers],
+  );
 
-      return () => {
-        clearTimeout(timeoutId);
-        if (animationTimerRef.current) {
-          clearTimeout(animationTimerRef.current);
-        }
-      };
-    }
-  }, [
-    currentSegmentIndex,
-    animationCollection,
-    isPlaying,
-    stopSound,
-    playSound,
-  ]);
+  // 1. Segment loading: a new segment begins with nothing completed
+  useEffect(() => {
+    clearTimers();
+    setAudioCompleted(false);
+    setAnimationCompleted(false);
+  }, [currentSegmentIndex, animationCollection, clearTimers]);
+
+  // 2. Start the segment the auto-advance moved to. Declared after the
+  // segment loading effect so that effect's reset runs first.
+  useEffect(() => {
+    if (autoStartIndexRef.current !== currentSegmentIndex) return;
+    autoStartIndexRef.current = null;
+    startSegment(currentSegmentIndex);
+  }, [currentSegmentIndex, startSegment]);
 
   const isFocused = useIsFocused();
 
@@ -253,19 +248,14 @@ const InteractiveVideoPlayer = ({
     if (!isFocused && isPlaying) {
       console.log("Screen lost focus - pausing all activity");
       // Stop everything
+      runTokenRef.current++;
+      autoStartIndexRef.current = null;
       setIsPlaying(false);
       stopSound();
       pauseSound();
 
       // Clear timers
-      if (nextSegmentTimerRef.current) {
-        clearTimeout(nextSegmentTimerRef.current);
-        nextSegmentTimerRef.current = null;
-      }
-      if (animationTimerRef.current) {
-        clearTimeout(animationTimerRef.current);
-        animationTimerRef.current = null;
-      }
+      clearTimers();
 
       // Reset state
       setCurrentSegmentIndex(0);
@@ -273,7 +263,7 @@ const InteractiveVideoPlayer = ({
       setAudioCompleted(false);
       setAnimationCompleted(false);
     }
-  }, [isFocused, isPlaying, stopSound, pauseSound]);
+  }, [isFocused, isPlaying, stopSound, pauseSound, clearTimers]);
 
   // Keep screen awake while playing
   useEffect(() => {
@@ -289,77 +279,29 @@ const InteractiveVideoPlayer = ({
     };
   }, [isPlaying]);
 
-  // Handle play button press
+  // Handle play button press: (re)start the current segment from its beginning
   const handlePlay = useCallback(() => {
-    const currentSegment = animationCollection.segments[currentSegmentIndex];
-
     // Ensure svgContent is loaded before trying to play, especially if it relies on it.
     if (!svgContent) {
       console.warn("Play attempted before SVG content is loaded.");
       return;
     }
 
-    // Set playing state
     setIsPlaying(true);
     setShowOverlay(false);
+    startSegment(currentSegmentIndex);
+  }, [currentSegmentIndex, startSegment, svgContent]);
 
-    // Only play animation if it has a duration
-    if (currentSegment.animationDuration > 0 && playerRef.current) {
-      playerRef.current.restart();
-
-      // Clear any existing animation timer
-      if (animationTimerRef.current) {
-        clearTimeout(animationTimerRef.current);
-      }
-
-      // Set a timer to mark animation as complete after the duration
-      animationTimerRef.current = setTimeout(() => {
-        console.log("Play button: Animation timer completed");
-        setAnimationCompleted(true);
-      }, currentSegment.animationDuration);
-    }
-    // For zero-duration, we already set animationCompleted to true in the segment loading effect
-
-    // Play audio
-    if (currentSegment.audio) {
-      playSound(currentSegment.audio)
-        .then((sound) => {
-          if (sound) {
-            sound.addListener("playbackStatusUpdate", (status) => {
-              if (status.isLoaded && status.didJustFinish) {
-                console.log("Play button: Audio completed");
-                setAudioCompleted(true);
-              }
-            });
-          }
-        })
-        .catch((error) => {
-          console.error("Error playing sound:", error);
-          setAudioCompleted(true);
-        });
-    } else {
-      setAudioCompleted(true);
-    }
-  }, [currentSegmentIndex, animationCollection, playSound, svgContent]);
-
-  // Handle pause button press
+  // Handle pause button press: stop the run; Play restarts the segment
   const handlePause = useCallback(() => {
-    if (playerRef.current) {
-      // Call pause command on the player reference
-      playerRef.current.pause();
-      setIsPlaying(false);
-      setShowOverlay(true);
-
-      // Pause audio if playing
-      pauseSound();
-
-      // Clear animation completion timer when paused
-      if (animationTimerRef.current) {
-        clearTimeout(animationTimerRef.current);
-        animationTimerRef.current = null;
-      }
-    }
-  }, [pauseSound]);
+    runTokenRef.current++;
+    autoStartIndexRef.current = null;
+    clearTimers();
+    stopSound();
+    playerRef.current?.pause();
+    setIsPlaying(false);
+    setShowOverlay(true);
+  }, [clearTimers, stopSound]);
 
   // Keep the animation complete handler as a fallback
   // but don't rely on it as the primary mechanism
@@ -394,8 +336,9 @@ const InteractiveVideoPlayer = ({
       // Wait 1 second before proceeding to next segment
       nextSegmentTimerRef.current = setTimeout(() => {
         if (currentSegmentIndex < animationCollection.segments.length - 1) {
-          // Simply go to next segment - auto-play will happen in the segment loading effect
-          setCurrentSegmentIndex((prev) => prev + 1);
+          // Go to the next segment; effect 2 starts it after effect 1's reset
+          autoStartIndexRef.current = currentSegmentIndex + 1;
+          setCurrentSegmentIndex(currentSegmentIndex + 1);
         } else {
           // End of all segments, reset to original state
           setIsPlaying(false);
@@ -541,6 +484,7 @@ const InteractiveVideoPlayer = ({
               ref={playerRef}
               // @ts-ignore
               svgContent={svgContent}
+              playing={isPlaying}
               onAnimationComplete={handleAnimationComplete}
               style={{ width: "100%", height: "100%" }}
               // Assuming VideoPlayer's internal WebView is styled to fill this Pressable (e.g. width: '100%', height: '100%')

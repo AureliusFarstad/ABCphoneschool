@@ -7,6 +7,8 @@ import { audioStoreActions, releasePlayer } from "@/core/store/audio";
 const useSound = () => {
   const soundRef = useRef<AudioPlayer | null>(null);
   const isPlayingRef = useRef(false);
+  // Bumped by every playSound call, so an older call that is still awaiting can tell it was superseded
+  const playGenerationRef = useRef(0);
 
   const stopSound = useCallback(async () => {
     if (soundRef.current) {
@@ -45,12 +47,18 @@ const useSound = () => {
 
   const playSound = useCallback(
     async (soundSource: AudioSource | string) => {
+      const generation = ++playGenerationRef.current;
       try {
         // Stop any currently playing audio globally
         await audioStoreActions.stopAllAudio();
 
         // Stop any currently playing sound from this hook
         await stopSound();
+
+        // A newer call started while we were stopping; let it play instead
+        if (generation !== playGenerationRef.current) {
+          return null;
+        }
 
         // Handle string paths (for require() imports)
         let source = soundSource;
@@ -63,6 +71,10 @@ const useSound = () => {
         soundResponse.play();
 
         if (soundResponse) {
+          // Never drop a reference to a player that may still be playing
+          if (soundRef.current) {
+            releasePlayer(soundRef.current);
+          }
           soundRef.current = soundResponse;
           isPlayingRef.current = true;
 
@@ -78,6 +90,11 @@ const useSound = () => {
 
           // Register with global audio store
           await audioStoreActions.registerSound(soundResponse);
+
+          if (generation !== playGenerationRef.current) {
+            releasePlayer(soundResponse);
+            return null;
+          }
         }
         return soundResponse;
       } catch (error) {
