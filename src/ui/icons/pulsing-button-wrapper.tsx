@@ -10,11 +10,12 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { SECTION_COLORS } from "@/constants/routes";
+import { APP_COLORS } from "@/constants/routes";
 
-// The default "tap me" ring colour, first designed for the language selection
-// screen's confirmation button. Other screens can pass their own `color`.
-const DEFAULT_PULSE_COLOR = SECTION_COLORS.speaking.primary;
+// The default "tap me" ring colour: the app's green, so every "press here"
+// pulse looks the same (the maintainer's choice). Screens can pass their own
+// `color`.
+const DEFAULT_PULSE_COLOR = APP_COLORS.green;
 const PULSE_BORDER_WIDTH = 4;
 const PULSE_DURATION = 1500;
 
