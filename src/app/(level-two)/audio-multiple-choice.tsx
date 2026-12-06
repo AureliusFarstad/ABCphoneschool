@@ -740,46 +740,41 @@ const DraggableAudioGame: React.FC = () => {
     }, 100);
   }, []);
 
-  const resetAllButtonPositions = useCallback(() => {
-    // Cancel any ongoing animations that might interfere
-    if (currentSound.current) {
-      releasePlayer(currentSound.current);
-      currentSound.current = null;
-    }
-
-    // First clear all states
-    setPlayingButtonId(null);
-    setIsCardActive(false);
-    setDisabledButtons([]);
-    setPlacedButtonId(null);
-    setIsCorrectAnswer(null);
-    setIsInteractionLocked(false); // ADDED: Unlock interactions for new round
-
-    // Schedule the next game setup after state updates have completed
-    setTimeout(() => {
-      // Get current game set and shuffle options
-      const currentGameSet = generatedGameSets[currentGameSetIndex];
-      if (currentGameSet) {
-        const shuffled = shuffleArray([...currentGameSet.options]); // Create a new array to avoid reference issues
-        setShuffledOptions(shuffled);
-
-        // Force re-measurement after layout is updated with a longer delay
-        setTimeout(measureDropCircle, 300);
+  // Starts round `index`: sets the round, its newly shuffled answers and a
+  // clean state all at once, so React shows them in one render. The answers
+  // then mount once, in their final places, and nothing from the last round
+  // (a green or grey answer) shows for a moment. When these were set a
+  // render and a timer apart, a busy phone could let an answer measure its
+  // home before the reshuffle moved it, and a correct drop then landed
+  // beside the circle.
+  const startRound = useCallback(
+    (index: number): void => {
+      // Stop the last round's sound
+      if (currentSound.current) {
+        releasePlayer(currentSound.current);
+        currentSound.current = null;
       }
-    }, 50);
-  }, [currentGameSetIndex, measureDropCircle, shuffleArray]);
 
-  useEffect(() => {
-    resetAllButtonPositions();
-  }, [currentGameSetIndex, resetAllButtonPositions]);
+      setCurrentGameSetIndex(index);
+      setShuffledOptions(shuffleArray([...generatedGameSets[index].options]));
+      setPlayingButtonId(null);
+      setIsCardActive(false);
+      setDisabledButtons([]);
+      setPlacedButtonId(null);
+      setIsCorrectAnswer(null);
+      setIsInteractionLocked(false);
 
+      // The circle moves with the width of the new word beside it, so
+      // measure it again once the round is laid out
+      setTimeout(measureDropCircle, 300);
+    },
+    [measureDropCircle, shuffleArray],
+  );
+
+  // The first round starts when the screen opens
   useEffect(() => {
-    if (generatedGameSets.length > 0 && shuffledOptions.length === 0) {
-      const initialGameSet = generatedGameSets[0];
-      const shuffled = shuffleArray(initialGameSet.options);
-      setShuffledOptions(shuffled);
-    }
-  }, [shuffledOptions.length, shuffleArray]);
+    startRound(0);
+  }, [startRound]);
 
   // Current game data
   const currentGameSet = generatedGameSets[currentGameSetIndex];
@@ -967,17 +962,8 @@ const DraggableAudioGame: React.FC = () => {
         if (isCorrect) {
           // Slight delay to show the correct feedback
           setTimeout(() => {
-            // Stop any ongoing animations or sounds
-            if (currentSound.current) {
-              releasePlayer(currentSound.current);
-              currentSound.current = null;
-            }
-            setPlayingButtonId(null); // Ensure playing ID is cleared
-
             // Move to next game set, loop back to beginning if at end
-            setCurrentGameSetIndex(
-              (prevIndex) => (prevIndex + 1) % generatedGameSets.length,
-            );
+            startRound((currentGameSetIndex + 1) % generatedGameSets.length);
           }, 1500); // Wait 1.5 seconds before advancing
         }
         // If incorrect, interaction remains locked. DraggableButton's useEffect will call
@@ -998,7 +984,7 @@ const DraggableAudioGame: React.FC = () => {
         // as another button might still be in the target and being processed.
       }
     },
-    [placedButtonId],
+    [placedButtonId, currentGameSetIndex, startRound],
   );
 
   const { isLowercase } = useLetterCase();
@@ -1065,6 +1051,10 @@ const DraggableAudioGame: React.FC = () => {
       <View style={styles.buttonPool}>
         {availableButtons.map((item: ButtonItem, index: number) => (
           <DraggableButton
+            // The round is part of the key, and the next round always has
+            // another index, so every answer mounts fresh each round and
+            // measures its home in its new place. With the word alone as the
+            // key, a word from the last round would keep its old home.
             key={`${item.id}-${currentGameSetIndex}`}
             item={item}
             onAudioPlay={() =>
