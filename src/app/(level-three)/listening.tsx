@@ -152,6 +152,19 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
 
   const playEnglishAudio = React.useCallback(async () => {
     console.log("Playing English audio");
+
+    // Each play finishes its card exactly once, whichever comes first: the
+    // natural end, another sound cutting it off (onStop), or an error. A
+    // status update can still arrive after another sound has cut this one
+    // off, and must not advance the conversation a second time.
+    let hasFinished = false;
+    const finishCard = () => {
+      if (hasFinished) return;
+      hasFinished = true;
+      setIsPlaying(false);
+      onAudioComplete?.();
+    };
+
     try {
       // Stop any currently playing audio globally
       await audioStoreActions.stopAllAudio();
@@ -179,6 +192,12 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
       setSound(newSound);
 
       newSound.addListener("playbackStatusUpdate", (status) => {
+        // Once the card is finished, the store may already hold another
+        // sound, which clearCurrentSound below would wrongly forget
+        if (hasFinished) {
+          return;
+        }
+
         // Status updates arrive before the sound has loaded; ignore those
         if (!status.isLoaded) {
           return;
@@ -186,9 +205,8 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
 
         if (status.didJustFinish) {
           console.log("Audio finished");
-          setIsPlaying(false);
           audioStoreActions.clearCurrentSound();
-          onAudioComplete?.();
+          finishCard();
           return;
         }
 
@@ -196,23 +214,19 @@ const ConversationCard: React.FC<ConversationCardProps> = ({
           console.log(
             "Playback stopped unexpectedly (isLoaded=true, but not playing and not finished).",
           );
-          setIsPlaying(false);
           audioStoreActions.clearCurrentSound();
-          onAudioComplete?.();
+          finishCard();
         }
       });
 
       // Register with global audio store. When another sound stops this one,
       // finish the card, as expo-av did when it reported the sound unloaded.
-      await audioStoreActions.registerSound(newSound, () => {
-        setIsPlaying(false);
-        onAudioComplete?.();
-      });
+      audioStoreActions.registerSound(newSound, finishCard);
 
       newSound.play();
     } catch (error: unknown) {
       console.error("Error playing English audio:", (error as Error).message);
-      onAudioComplete?.();
+      finishCard();
     }
   }, [
     sound,

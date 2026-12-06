@@ -202,133 +202,140 @@ const Screen = () => {
   const createSpellingDestinationComponent = useCallback<
     DestinationFunction<DestinationCardFactoryProps>
   >(({ word: propWord, index }: DestinationCardFactoryProps) => {
-    // This returns a function that matches the original signature expected by AudioMultipleChoice
-    return (
+    // This returns the hook that SpellingMultipleChoice calls on every render
+    return function useSpellingDestination(
       isCardActive: boolean,
     ): [
       DestinationComponentType,
       RefObject<ViewInstance | null>,
       RefObject<ViewInstance | null>,
-    ] => {
-      const DestinationCard = () => {
-        const { isLowercase } = useLetterCase();
-        return (
-          <View
-            style={[styles.card, isCardActive && styles.cardActive]}
-            ref={destinationContainerRef}
-          >
-            <View style={styles.earButtonWrapper}>
-              <AnimatedAudioButton
-                audioSource={requireEnglishAudioForWord(propWord)}
-                width={IS_SMALL_SCREEN ? 100 : 120}
-                height={IS_SMALL_SCREEN ? 100 : 120}
-              >
-                <EarButton {...buttonColorProps} />
-              </AnimatedAudioButton>
+    ] {
+      // Memoised so the card keeps its identity between renders. A new
+      // component on every render would remount the card and its audio
+      // buttons, and a button releases its sound when it unmounts, so the
+      // word would be cut off as soon as a letter's sound stops.
+      const DestinationCard = useCallback(
+        function DestinationCard() {
+          const { isLowercase } = useLetterCase();
+          return (
+            <View
+              style={[styles.card, isCardActive && styles.cardActive]}
+              ref={destinationContainerRef}
+            >
+              <View style={styles.earButtonWrapper}>
+                <AnimatedAudioButton
+                  audioSource={requireEnglishAudioForWord(propWord)}
+                  width={IS_SMALL_SCREEN ? 100 : 120}
+                  height={IS_SMALL_SCREEN ? 100 : 120}
+                >
+                  <EarButton {...buttonColorProps} />
+                </AnimatedAudioButton>
+              </View>
+              <View style={styles.buttonRow}>
+                {/* FIRST BUTTON - Always use firstButtonRef */}
+                <View
+                  style={[
+                    index === 0 && styles.dropSmallEarButton,
+                    index > 0 && styles.smallbuttonWrapper,
+                  ]}
+                  ref={firstButtonRef}
+                >
+                  <AnimatedAudioButton
+                    audioSource={
+                      ALPHABET_AUDIO_SOURCES[(propWord as string)[0]]?.sound
+                    }
+                    width={DESTINATION_BUTTON_SIZE}
+                    height={DESTINATION_BUTTON_SIZE}
+                  >
+                    {index > 0 ? (
+                      <View style={styles.letterCircle}>
+                        <Text style={styles.letterStyle}>
+                          {isLowercase
+                            ? (propWord as string)[0].toLowerCase()
+                            : (propWord as string)[0].toUpperCase()}
+                        </Text>
+                      </View>
+                    ) : (
+                      <EarButton
+                        {...(index === 0
+                          ? activeSmallButtonColorProps
+                          : smallButtonColorProps)}
+                      />
+                    )}
+                  </AnimatedAudioButton>
+                </View>
+                {/* SECOND BUTTON - Always use secondButtonRef */}
+                <View
+                  style={[
+                    index === 1 && styles.dropSmallEarButton,
+                    index < 1 && styles.smallEarButton,
+                    index > 1 && styles.smallbuttonWrapper,
+                  ]}
+                  ref={secondButtonRef}
+                >
+                  <AnimatedAudioButton
+                    audioSource={
+                      ALPHABET_AUDIO_SOURCES[(propWord as string)[1]]?.sound
+                    }
+                    width={DESTINATION_BUTTON_SIZE}
+                    height={DESTINATION_BUTTON_SIZE}
+                  >
+                    {index > 1 ? (
+                      <View style={styles.letterCircle}>
+                        <Text style={styles.letterStyle}>
+                          {isLowercase
+                            ? (propWord as string)[1].toLowerCase()
+                            : (propWord as string)[1].toUpperCase()}
+                        </Text>
+                      </View>
+                    ) : (
+                      <EarButton
+                        {...(index === 1
+                          ? activeSmallButtonColorProps
+                          : smallButtonColorProps)}
+                      />
+                    )}
+                  </AnimatedAudioButton>
+                </View>
+                {/* THIRD BUTTON - Always use thirdButtonRef */}
+                <View
+                  style={[
+                    index === 2 && styles.dropSmallEarButton,
+                    index < 2 && styles.smallEarButton,
+                    index > 2 && styles.smallbuttonWrapper,
+                  ]}
+                  ref={thirdButtonRef}
+                >
+                  <AnimatedAudioButton
+                    audioSource={
+                      ALPHABET_AUDIO_SOURCES[(propWord as string)[2]]?.sound
+                    }
+                    width={DESTINATION_BUTTON_SIZE}
+                    height={DESTINATION_BUTTON_SIZE}
+                  >
+                    {index > 2 ? (
+                      <View style={styles.letterCircle}>
+                        <Text style={styles.letterStyle}>
+                          {isLowercase
+                            ? (propWord as string)[2].toLowerCase()
+                            : (propWord as string)[2].toUpperCase()}
+                        </Text>
+                      </View>
+                    ) : (
+                      <EarButton
+                        {...(index === 2
+                          ? activeSmallButtonColorProps
+                          : smallButtonColorProps)}
+                      />
+                    )}
+                  </AnimatedAudioButton>
+                </View>
+              </View>
             </View>
-            <View style={styles.buttonRow}>
-              {/* FIRST BUTTON - Always use firstButtonRef */}
-              <View
-                style={[
-                  index === 0 && styles.dropSmallEarButton,
-                  index > 0 && styles.smallbuttonWrapper,
-                ]}
-                ref={firstButtonRef}
-              >
-                <AnimatedAudioButton
-                  audioSource={
-                    ALPHABET_AUDIO_SOURCES[(propWord as string)[0]]?.sound
-                  }
-                  width={DESTINATION_BUTTON_SIZE}
-                  height={DESTINATION_BUTTON_SIZE}
-                >
-                  {index > 0 ? (
-                    <View style={styles.letterCircle}>
-                      <Text style={styles.letterStyle}>
-                        {isLowercase
-                          ? (propWord as string)[0].toLowerCase()
-                          : (propWord as string)[0].toUpperCase()}
-                      </Text>
-                    </View>
-                  ) : (
-                    <EarButton
-                      {...(index === 0
-                        ? activeSmallButtonColorProps
-                        : smallButtonColorProps)}
-                    />
-                  )}
-                </AnimatedAudioButton>
-              </View>
-              {/* SECOND BUTTON - Always use secondButtonRef */}
-              <View
-                style={[
-                  index === 1 && styles.dropSmallEarButton,
-                  index < 1 && styles.smallEarButton,
-                  index > 1 && styles.smallbuttonWrapper,
-                ]}
-                ref={secondButtonRef}
-              >
-                <AnimatedAudioButton
-                  audioSource={
-                    ALPHABET_AUDIO_SOURCES[(propWord as string)[1]]?.sound
-                  }
-                  width={DESTINATION_BUTTON_SIZE}
-                  height={DESTINATION_BUTTON_SIZE}
-                >
-                  {index > 1 ? (
-                    <View style={styles.letterCircle}>
-                      <Text style={styles.letterStyle}>
-                        {isLowercase
-                          ? (propWord as string)[1].toLowerCase()
-                          : (propWord as string)[1].toUpperCase()}
-                      </Text>
-                    </View>
-                  ) : (
-                    <EarButton
-                      {...(index === 1
-                        ? activeSmallButtonColorProps
-                        : smallButtonColorProps)}
-                    />
-                  )}
-                </AnimatedAudioButton>
-              </View>
-              {/* THIRD BUTTON - Always use thirdButtonRef */}
-              <View
-                style={[
-                  index === 2 && styles.dropSmallEarButton,
-                  index < 2 && styles.smallEarButton,
-                  index > 2 && styles.smallbuttonWrapper,
-                ]}
-                ref={thirdButtonRef}
-              >
-                <AnimatedAudioButton
-                  audioSource={
-                    ALPHABET_AUDIO_SOURCES[(propWord as string)[2]]?.sound
-                  }
-                  width={DESTINATION_BUTTON_SIZE}
-                  height={DESTINATION_BUTTON_SIZE}
-                >
-                  {index > 2 ? (
-                    <View style={styles.letterCircle}>
-                      <Text style={styles.letterStyle}>
-                        {isLowercase
-                          ? (propWord as string)[2].toLowerCase()
-                          : (propWord as string)[2].toUpperCase()}
-                      </Text>
-                    </View>
-                  ) : (
-                    <EarButton
-                      {...(index === 2
-                        ? activeSmallButtonColorProps
-                        : smallButtonColorProps)}
-                    />
-                  )}
-                </AnimatedAudioButton>
-              </View>
-            </View>
-          </View>
-        );
-      };
+          );
+        },
+        [isCardActive],
+      );
 
       // Select the appropriate ref to return based on the current index
       let activeDropRef: RefObject<ViewInstance | null>;

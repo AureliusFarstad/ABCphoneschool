@@ -3,13 +3,30 @@ import { create } from "zustand";
 
 import { createSelectors } from "@/core/utils";
 
+/**
+ * The app's audio store. It holds the current sound, and guarantees that only
+ * one registered sound plays at a time: registering a sound stops the one
+ * before it.
+ *
+ * A sound's `onStop` tells its owner (e.g. to stop its ring) that the store
+ * cut the sound off. It is not called when the sound ends by itself or when
+ * its owner releases it; owners handle those cases themselves.
+ */
 interface AudioState {
   currentSound: AudioPlayer | null;
   onCurrentSoundStop: (() => void) | null;
   // Mirrors currentSound's real `playing` flag; KeepAwakeWhileAudio watches it
   isPlaying: boolean;
+  /** Stops and releases the current sound, and calls its `onStop`. */
   stopAllAudio: () => Promise<void>;
-  registerSound: (sound: AudioPlayer, onStop?: () => void) => Promise<void>;
+  /**
+   * Makes `sound` the current sound. If a different sound was current, it is
+   * first stopped and released and its `onStop` is called, exactly as
+   * `stopAllAudio()` would do. Registering the current sound again only
+   * replaces its `onStop`. Synchronous, so no other sound can start in between.
+   */
+  registerSound: (sound: AudioPlayer, onStop?: () => void) => void;
+  /** Forgets the current sound without stopping it or calling its `onStop`. */
   clearCurrentSound: () => void;
 }
 
@@ -37,12 +54,10 @@ export const releasePlayer = (player: AudioPlayer) => {
   player.release();
 };
 
-const useAudioStoreBase = create<AudioState>()((set, get) => ({
-  currentSound: null,
-  onCurrentSoundStop: null,
-  isPlaying: false,
-
-  stopAllAudio: async () => {
+const useAudioStoreBase = create<AudioState>()((set, get) => {
+  // Stops and releases the current sound, then tells its owner through onStop.
+  // Synchronous, so registerSound can use it without leaving a gap.
+  const stopCurrentSound = () => {
     const { currentSound, onCurrentSoundStop } = get();
     if (currentSound) {
       try {
@@ -54,33 +69,49 @@ const useAudioStoreBase = create<AudioState>()((set, get) => ({
       // expo-audio emits no status update on release, so tell the owner directly
       onCurrentSoundStop?.();
     }
-  },
+  };
 
-  registerSound: async (sound: AudioPlayer, onStop?: () => void) => {
-    // register the new sound - caller is responsible for stopping previous audio first
-    unsubscribeCurrentSound();
-    currentSoundSubscription = sound.addListener(
-      "playbackStatusUpdate",
-      (status) => {
-        // Ignore a player that has since been replaced
-        if (get().currentSound !== sound) return;
-        if (get().isPlaying !== status.playing) {
-          set({ isPlaying: status.playing });
-        }
-      },
-    );
-    set({
-      currentSound: sound,
-      onCurrentSoundStop: onStop ?? null,
-      isPlaying: sound.playing,
-    });
-  },
+  return {
+    currentSound: null,
+    onCurrentSoundStop: null,
+    isPlaying: false,
 
-  clearCurrentSound: () => {
-    unsubscribeCurrentSound();
-    set({ currentSound: null, onCurrentSoundStop: null, isPlaying: false });
-  },
-}));
+    // Async only for its many `await` callers; the work is done before it returns
+    stopAllAudio: async () => {
+      stopCurrentSound();
+    },
+
+    registerSound: (sound: AudioPlayer, onStop?: () => void) => {
+      // The one-sound-at-a-time guarantee: cut off the sound this one
+      // replaces, so callers don't have to call stopAllAudio() first
+      if (get().currentSound !== sound) {
+        stopCurrentSound();
+      }
+
+      unsubscribeCurrentSound();
+      currentSoundSubscription = sound.addListener(
+        "playbackStatusUpdate",
+        (status) => {
+          // Ignore a player that has since been replaced
+          if (get().currentSound !== sound) return;
+          if (get().isPlaying !== status.playing) {
+            set({ isPlaying: status.playing });
+          }
+        },
+      );
+      set({
+        currentSound: sound,
+        onCurrentSoundStop: onStop ?? null,
+        isPlaying: sound.playing,
+      });
+    },
+
+    clearCurrentSound: () => {
+      unsubscribeCurrentSound();
+      set({ currentSound: null, onCurrentSoundStop: null, isPlaying: false });
+    },
+  };
+});
 
 export const useAudioStore = createSelectors(useAudioStoreBase);
 

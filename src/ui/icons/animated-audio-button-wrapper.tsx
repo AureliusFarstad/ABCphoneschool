@@ -37,26 +37,30 @@ export const AnimatedAudioButton = ({
   onPress,
   disabled,
 }: AnimatedAudioButtonProps) => {
-  const [sound, setSound] = React.useState<AudioPlayer>();
-  const [isPlaying, setIsPlaying] = React.useState(false);
+  // This button's own player. A ref, not state, so that a second tap that
+  // comes before React re-renders still finds and releases the first player.
+  const playerRef = React.useRef<AudioPlayer | null>(null);
 
   const borderOpacity = useSharedValue(0);
 
-  // Cleanup sound on unmount
-  React.useEffect(() => {
-    return () => {
-      if (sound) {
-        try {
-          releasePlayer(sound);
-        } catch (e) {
-          // Ignore error if sound is already unloaded or not loaded
-        }
+  // Stops and frees this button's player. If it is still the store's current
+  // sound, the store forgets it without calling its onStop.
+  const releaseOwnPlayer = React.useCallback(() => {
+    const player = playerRef.current;
+    playerRef.current = null;
+    if (player) {
+      try {
+        releasePlayer(player);
+      } catch (e) {
+        // Ignore error if the player is already released
       }
-    };
-  }, [sound]);
+    }
+  }, []);
+
+  // Release the player when the button unmounts
+  React.useEffect(() => releaseOwnPlayer, [releaseOwnPlayer]);
 
   const stopAnimation = () => {
-    setIsPlaying(false);
     cancelAnimation(borderOpacity);
     borderOpacity.value = withTiming(0, { duration: 500 });
   };
@@ -77,56 +81,52 @@ export const AnimatedAudioButton = ({
     );
   };
 
-  const playSound = async () => {
+  // Deliberately synchronous: stopping other audio, then creating, registering
+  // and playing this button's sound all happen in one step with no await in
+  // between, so no other sound can start in the middle, even on a fast tap.
+  const playSound = () => {
+    // The previous tap's player may still be playing
+    releaseOwnPlayer();
+    startBreathingAnimation();
+
     try {
-      // Stop any currently playing audio globally
-      await audioStoreActions.stopAllAudio();
-
-      if (sound) {
-        try {
-          releasePlayer(sound);
-        } catch (e) {
-          // Ignore error if sound is already unloaded
-        }
-      }
-
-      setIsPlaying(true);
-      startBreathingAnimation();
-
       const source =
         typeof audioSource === "string" && audioSource.includes("mp3")
           ? { uri: audioSource }
           : audioSource;
 
-      const newSound = createAudioPlayer(source);
-      newSound.play();
-      setSound(newSound);
+      const player = createAudioPlayer(source);
+      playerRef.current = player;
 
-      newSound.addListener("playbackStatusUpdate", (status) => {
+      player.addListener("playbackStatusUpdate", (status) => {
+        // A late update from a player this button has already let go of
+        if (playerRef.current !== player) return;
+
         if (status.didJustFinish) {
           stopAnimation();
-          audioStoreActions.clearCurrentSound();
-          return;
-        }
-
-        // Status updates arrive before the sound has loaded; ignore those
-        if (!status.isLoaded) {
-          return;
-        }
-
-        if (!status.playing && isPlaying) {
-          stopAnimation();
+          releaseOwnPlayer();
         }
       });
 
-      // Register with global audio store; stop animating if another sound stops this one
-      await audioStoreActions.registerSound(newSound, stopAnimation);
+      // The store stops any other sound (and calls its onStop) before this
+      // one plays. If another sound cuts this one off later, the store
+      // releases this player and calls the onStop given here.
+      audioStoreActions.registerSound(player, () => {
+        if (playerRef.current !== player) return;
+        playerRef.current = null;
+        stopAnimation();
+      });
 
-      onPress?.();
+      player.play();
     } catch (error) {
       console.error("Error playing sound:", error);
+      releaseOwnPlayer();
       stopAnimation();
+      return;
     }
+
+    // Callers rely on onPress coming after the sound has started
+    onPress?.();
   };
 
   const animatedStyle = useAnimatedStyle(() => ({

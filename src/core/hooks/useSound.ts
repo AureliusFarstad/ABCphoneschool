@@ -23,7 +23,7 @@ const useSound = () => {
 
       if (soundResponse) {
         // Register with global audio store after playing to avoid race condition
-        await audioStoreActions.registerSound(soundResponse);
+        audioStoreActions.registerSound(soundResponse);
       }
     } catch (error) {
       console.log("error in playSound", error);
