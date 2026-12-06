@@ -53,7 +53,8 @@ const HomeHeader = () => {
         onPress={() => {
           // Open the language screen on top of Home. The saved language stays
           // until a new one is confirmed there, so going back keeps it.
-          router.push("/language");
+          // Stop a Home speaker's sound at the tap, not after that screen has drawn
+          stopAudioAndNavigate(() => router.push("/language"));
         }}
       >
         <View style={{ paddingLeft: 25 }}>
