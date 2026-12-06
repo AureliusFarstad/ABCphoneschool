@@ -79,6 +79,10 @@ export type DestinationComponentType = () => ReactElement;
 
 const BUTTON_SIZE = 80;
 const DRAG_DELAY_MS = 100;
+// Longest still press that counts as a tap on an audio button (a press that
+// moves is a drag). Learners are adults who may not be used to touchscreens,
+// and often press slowly or firmly, so allow more time than a quick tap.
+const MAX_TAP_HOLD_MS = 500;
 const INCORRECT_FEEDBACK_DURATION_MS = 2000;
 const SPRING_CONFIG = {
   damping: 15,
@@ -473,7 +477,7 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
         runOnJS(onAudioPlay)();
       }
     })
-    .maxDuration(250)
+    .maxDuration(MAX_TAP_HOLD_MS)
     .enabled(!disabled && !isLockedByGame);
 
   const dragGesture = Gesture.Pan()
