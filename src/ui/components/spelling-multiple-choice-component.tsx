@@ -82,6 +82,8 @@ const IS_SMALL_SCREEN = screenHeight < SMALL_SCREEN_THRESHOLD;
 const BUTTON_SIZE = IS_SMALL_SCREEN ? 60 : 80;
 const DRAG_DELAY_MS = 100;
 const INCORRECT_FEEDBACK_DURATION_MS = 2000;
+// How long a correctly placed letter stays on screen before onCorrectAnswer is called
+const CORRECT_ANSWER_DELAY_MS = 1500;
 const SPRING_CONFIG = {
   damping: 15,
   stiffness: 100,
@@ -635,6 +637,8 @@ interface AudioMultipleChoiceProps {
   buttonColor?: ButtonColorProps;
   sectionColorTheme?: any;
   onCorrectAnswer?: () => void;
+  // Wait between a correct drop and onCorrectAnswer. Drags stay locked meanwhile.
+  correctAnswerDelayMs?: number;
 }
 
 const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
@@ -643,6 +647,7 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
   buttonColor = DEFAULT_BUTTON_COLOR,
   sectionColorTheme = DEFAULT_SECTION_COLOR,
   onCorrectAnswer = defaultOnCorrectAnswer,
+  correctAnswerDelayMs = CORRECT_ANSWER_DELAY_MS,
 }) => {
   // State
   const [isCardActive, setIsCardActive] = useState<boolean>(false);
@@ -657,6 +662,16 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
 
   // Refs
   const currentSound = useRef<AudioPlayer | null>(null);
+  const correctAnswerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Don't report a correct answer after this round has left the screen
+  useEffect(() => {
+    return () => {
+      if (correctAnswerTimer.current) {
+        clearTimeout(correctAnswerTimer.current);
+      }
+    };
+  }, []);
 
   // Setup destination component
   const [DestinationComponent, dropCircleRef, destinationContainerRef] =
@@ -977,9 +992,10 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
 
         if (isCorrect) {
           console.log(
-            `[EVENT] Button ${buttonId} - Correct answer, will call onCorrectAnswer in 1.5s`,
+            `[EVENT] Button ${buttonId} - Correct answer, will call onCorrectAnswer in ${correctAnswerDelayMs}ms`,
           );
-          setTimeout(() => {
+          correctAnswerTimer.current = setTimeout(() => {
+            correctAnswerTimer.current = null;
             if (currentSound.current) {
               releasePlayer(currentSound.current);
               currentSound.current = null;
@@ -988,7 +1004,7 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
             if (onCorrectAnswer) {
               onCorrectAnswer();
             }
-          }, 1500);
+          }, correctAnswerDelayMs);
         } else {
           // Incorrect answer, feedback is handled by DraggableButton's useEffect
           // The DraggableButton will call this handleDragEnd again with isInTarget: false
@@ -1002,7 +1018,12 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
         }
       }
     },
-    [gameSet.correctAnswerId, onCorrectAnswer, placedButtonId],
+    [
+      gameSet.correctAnswerId,
+      onCorrectAnswer,
+      placedButtonId,
+      correctAnswerDelayMs,
+    ],
   );
 
   // Prepare available buttons
