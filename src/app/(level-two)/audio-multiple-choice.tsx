@@ -207,6 +207,8 @@ const styles = StyleSheet.create({
     marginVertical: 8,
     borderWidth: 2,
     borderColor: SECTION_COLOR.sectionPrimaryColor,
+    // Android keeps the drag's dashed border unless this style sets one too
+    borderStyle: "solid",
     borderRadius: 12,
     backgroundColor: APP_COLORS.offwhite,
     marginHorizontal: 16,
