@@ -21,6 +21,7 @@ import { useSharedValue } from "react-native-reanimated";
 import { APP_COLORS } from "@/constants/routes";
 import useSound from "@/core/hooks/useSoundExtended";
 import VideoPlayer from "@/ui/components/video-player";
+import { GuardedPressable } from "@/ui/core/guarded-pressable";
 import type { ButtonColorProps } from "@/ui/icons/circular/color-scheme";
 import { HomeButton } from "@/ui/icons/circular/home-button";
 import { PlayButton } from "@/ui/icons/circular/play-button";
@@ -471,8 +472,10 @@ const InteractiveVideoPlayer = ({
         onLayout={handleVideoContainerLayout}
       >
         {videoPlayerDimensions.ready && svgContent ? (
-          <Pressable
+          <GuardedPressable
             // This Pressable defines the tappable area for pause, matching the scaled video.
+            // Guarded like the Play button, so the second tap of a double tap
+            // on Play, which lands here once Play is gone, doesn't pause the video.
             style={{
               width: videoPlayerDimensions.width,
               height: videoPlayerDimensions.height,
@@ -489,7 +492,7 @@ const InteractiveVideoPlayer = ({
               style={{ width: "100%", height: "100%" }}
               // Assuming VideoPlayer's internal WebView is styled to fill this Pressable (e.g. width: '100%', height: '100%')
             />
-          </Pressable>
+          </GuardedPressable>
         ) : (
           // Placeholder while dimensions are calculated or content is loading
           // Consider adding an ActivityIndicator if loading takes time
@@ -509,12 +512,12 @@ const InteractiveVideoPlayer = ({
               >
                 <View>
                   {/* Removed className="flex flex-row" as PlayButton is centered by BlurView */}
-                  <Pressable
+                  <GuardedPressable
                     onPress={handlePlay}
                     // className removed, BlurView handles centering
                   >
                     <PlayButton width={80} height={80} {...buttonColorProps} />
-                  </Pressable>
+                  </GuardedPressable>
                 </View>
               </BlurView>
             </Animated.View>
