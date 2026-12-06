@@ -18,6 +18,10 @@ export const useWordGame = (
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
   const [isInteractionLocked, setIsInteractionLocked] =
     useState<boolean>(false);
+  // Each card starts locked until the learner plays its prompt: the answer
+  // can't be known without listening first.
+  const [isAwaitingPrompt, setIsAwaitingPrompt] = useState<boolean>(true);
+  const [promptNudgeCount, setPromptNudgeCount] = useState<number>(0);
 
   // Animations
   const shakeAnimation = useRef(new Animated.Value(0)).current;
@@ -52,6 +56,7 @@ export const useWordGame = (
     setIsError(false);
     setIsSuccess(false);
     setIsInteractionLocked(false);
+    setIsAwaitingPrompt(true);
   };
 
   // Move to the next word set
@@ -119,8 +124,20 @@ export const useWordGame = (
     });
   };
 
+  // Once the prompt has started playing, the card stays unlocked, even if the
+  // sound is cut off or replayed.
+  const markPromptPlayed = (): void => {
+    setIsAwaitingPrompt(false);
+  };
+
   // Handle word selection
   const handleWordSelect = (word: string): void => {
+    // A locked answer doesn't count as a guess: it nudges the prompt button.
+    if (isAwaitingPrompt) {
+      setPromptNudgeCount((count) => count + 1);
+      return;
+    }
+
     if (isInteractionLocked || disabledWords.includes(word)) {
       return;
     }
@@ -161,5 +178,8 @@ export const useWordGame = (
     frontOpacity,
     backOpacity,
     isInteractionLocked,
+    isAwaitingPrompt,
+    promptNudgeCount,
+    markPromptPlayed,
   };
 };

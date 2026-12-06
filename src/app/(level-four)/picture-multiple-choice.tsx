@@ -12,10 +12,12 @@ import {
   VOCABULARY_WORD_LIST_BY_LEVEL,
 } from "@/assets/vocabulary";
 import { useGuideAudio } from "@/core/hooks/useGuideAudio";
-import { WordChoiceScreen } from "@/ui/components/multiple-choice";
+import {
+  PromptAudioButton,
+  WordChoiceScreen,
+} from "@/ui/components/multiple-choice";
 import type { WordSet } from "@/ui/components/multiple-choice/types";
 import GuidanceAudioHeader from "@/ui/core/headers/guidance-audio";
-import { AnimatedAudioButton } from "@/ui/icons/animated-audio-button-wrapper";
 import type { ButtonColorProps } from "@/ui/icons/circular/color-scheme";
 import { EnglishButton } from "@/ui/icons/circular/english-button";
 import { SnailButton } from "@/ui/icons/circular/snail-button";
@@ -48,7 +50,7 @@ const RenderFrontCard = (word: string) => {
   });
   return (
     <View style={styles.container}>
-      <AnimatedAudioButton
+      <PromptAudioButton
         audioSource={requireCompleteEnglishAudioForWord(word)}
         width={100}
         height={100}
@@ -56,8 +58,8 @@ const RenderFrontCard = (word: string) => {
         <View style={[{ width: 100, height: 100 }]}>
           <EnglishButton {...buttonStyles} />
         </View>
-      </AnimatedAudioButton>
-      <AnimatedAudioButton
+      </PromptAudioButton>
+      <PromptAudioButton
         audioSource={requireSnailSpeedCompleteEnglishAudioForWord(word)}
         width={100}
         height={100}
@@ -65,7 +67,7 @@ const RenderFrontCard = (word: string) => {
         <View style={[{ width: 100, height: 100 }]}>
           <SnailButton {...buttonStyles} />
         </View>
-      </AnimatedAudioButton>
+      </PromptAudioButton>
     </View>
   );
 };

@@ -7,6 +7,7 @@ import { APP_COLORS, SECTION_COLORS } from "@/constants/routes";
 import ChoiceOptions from "./components/ChoiceOptions";
 // Import components
 import FlipCard from "./components/FlipCard";
+import { PromptStateContext } from "./components/PromptAudioButton";
 // Import custom hook
 import { useWordGame } from "./hooks/useWordGame";
 // Import types
@@ -76,15 +77,24 @@ const WordChoiceScreen: React.FC<WordChoiceScreenProps> = ({
       /> */}
 
       {/* Card with front/back content - Now passing animation values directly */}
-      <FlipCard
-        frontContent={frontContent}
-        backContent={backContent}
-        colors={colors}
-        flipValue={gameState.flipValue}
-        backFlipValue={gameState.backFlipValue}
-        frontOpacity={gameState.frontOpacity}
-        backOpacity={gameState.backOpacity}
-      />
+      {/* The prompt button inside the front card reads the card's lock state from here */}
+      <PromptStateContext.Provider
+        value={{
+          isAwaitingPrompt: gameState.isAwaitingPrompt,
+          promptNudgeCount: gameState.promptNudgeCount,
+          onPromptPlayed: gameState.markPromptPlayed,
+        }}
+      >
+        <FlipCard
+          frontContent={frontContent}
+          backContent={backContent}
+          colors={colors}
+          flipValue={gameState.flipValue}
+          backFlipValue={gameState.backFlipValue}
+          frontOpacity={gameState.frontOpacity}
+          backOpacity={gameState.backOpacity}
+        />
+      </PromptStateContext.Provider>
 
       {/* Choice Options */}
       <ChoiceOptions
@@ -95,6 +105,7 @@ const WordChoiceScreen: React.FC<WordChoiceScreenProps> = ({
         isError={gameState.isError}
         isSuccess={gameState.isSuccess}
         isInteractionLocked={gameState.isInteractionLocked}
+        isAwaitingPrompt={gameState.isAwaitingPrompt}
         colors={colors}
         onSelect={gameState.handleWordSelect}
         shakeAnimation={gameState.shakeAnimation}

@@ -7,11 +7,13 @@ import { ALPHABET_AUDIO_SOURCES } from "@/assets/alphabet/alphabet_sounds";
 import type { SectionColorTheme } from "@/constants/routes";
 import { APP_COLORS } from "@/constants/routes";
 import { useGuideAudio } from "@/core/hooks/useGuideAudio";
-import { WordChoiceScreen } from "@/ui/components/multiple-choice";
+import {
+  PromptAudioButton,
+  WordChoiceScreen,
+} from "@/ui/components/multiple-choice";
 import type { WordSet } from "@/ui/components/multiple-choice/types";
 import GuidanceAudioHeader from "@/ui/core/headers/guidance-audio";
 import { useLetterCase } from "@/ui/core/headers/letter-case-context";
-import { AnimatedAudioButton } from "@/ui/icons/animated-audio-button-wrapper";
 import type { ButtonColorProps } from "@/ui/icons/circular/color-scheme";
 import { NameButton } from "@/ui/icons/circular/name-button";
 import { globalStyles } from "@/ui/styles";
@@ -44,7 +46,7 @@ const buttonStyles: ButtonColorProps = {
 
 const RenderFrontCard = (letter: string) => {
   return (
-    <AnimatedAudioButton
+    <PromptAudioButton
       audioSource={ALPHABET_AUDIO_SOURCES[letter].name}
       width={120}
       height={120}
@@ -52,7 +54,7 @@ const RenderFrontCard = (letter: string) => {
       <View style={[{ width: 120, height: 120 }]}>
         <NameButton {...buttonStyles} />
       </View>
-    </AnimatedAudioButton>
+    </PromptAudioButton>
   );
 };
 
