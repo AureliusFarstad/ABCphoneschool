@@ -332,9 +332,25 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
   const buttonRef = useRef<Reanimated.View>(null);
   const [buttonOrigin, setButtonOrigin] = useState<Position | null>(null);
 
+  // On a busy phone the home measures below can run late, after a drag
+  // has started. They would then find the answer under the finger instead
+  // of at home, and its next drop would land beside the circle. So they
+  // measure only while the answer rests at home, and otherwise try again a
+  // moment later. A spring back takes seconds to end at exactly 0, so
+  // within 1 dp counts as home.
+  const isAwayFromHome = useCallback(
+    (): boolean =>
+      Math.abs(translateX.value) > 1 || Math.abs(translateY.value) > 1,
+    [translateX, translateY],
+  );
+
   // Get button's original position
   useEffect(() => {
     const measureButton = () => {
+      if (buttonRef.current && isAwayFromHome()) {
+        setTimeout(measureButton, 100);
+        return;
+      }
       if (buttonRef.current) {
         buttonRef.current.measure((x, y, width, height, pageX, pageY) => {
           console.log(`Button ${item.id} measured at:`, {
@@ -353,7 +369,18 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
     // Slight delay to ensure component is rendered
     const timerId = setTimeout(measureButton, 100);
     return () => clearTimeout(timerId);
-  }, [item.id]);
+  }, [item.id, isAwayFromHome]);
+
+  // The parent passes new callbacks on every render (a sound ending is
+  // enough), so the wrong-answer timer below reads them from refs. As its
+  // dependencies, they restarted the timer on each render, and the 2 s
+  // feedback could run on for longer.
+  const onDragEndRef = useRef(onDragEnd);
+  const onMarkDisabledRef = useRef(onMarkDisabled);
+  useEffect(() => {
+    onDragEndRef.current = onDragEnd;
+    onMarkDisabledRef.current = onMarkDisabled;
+  });
 
   // Reset incorrect button after feedback duration
   useEffect(() => {
@@ -366,11 +393,12 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
         translateY.value = withSpring(0, SPRING_CONFIG);
 
         // Notify parent component about the reset
-        runOnJS(onDragEnd)({ x: 0, y: 0 }, false);
+        runOnJS(onDragEndRef.current)({ x: 0, y: 0 }, false);
 
         // Mark the button as disabled
-        if (onMarkDisabled) {
-          runOnJS(onMarkDisabled)(item.id);
+        const markDisabled = onMarkDisabledRef.current;
+        if (markDisabled) {
+          runOnJS(markDisabled)(item.id);
         }
       }, INCORRECT_FEEDBACK_DURATION_MS);
     }
@@ -379,15 +407,7 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
     return () => {
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, [
-    isPlaced,
-    isCorrect,
-    onDragEnd,
-    onMarkDisabled,
-    item.id,
-    translateX,
-    translateY,
-  ]);
+  }, [isPlaced, isCorrect, item.id, translateX, translateY]);
 
   useEffect(() => {
     // Immediately reset position to origin when key/item changes
@@ -397,6 +417,10 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
 
     // Schedule measuring after layout
     const measureButton = () => {
+      if (buttonRef.current && isAwayFromHome()) {
+        setTimeout(measureButton, 100);
+        return;
+      }
       if (buttonRef.current) {
         buttonRef.current.measure((x, y, width, height, pageX, pageY) => {
           if (pageX > 0 && pageY > 0) {
@@ -417,7 +441,7 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
     // Use a slightly longer delay to ensure layout is complete
     const timerId = setTimeout(measureButton, 200);
     return () => clearTimeout(timerId);
-  }, [item.id, translateX, translateY, savedPosition]);
+  }, [item.id, translateX, translateY, savedPosition, isAwayFromHome]);
 
   // Function to stop breathing animation
   const stopAnimation = useCallback(() => {
@@ -528,8 +552,16 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
 
         isDragging.value = false;
 
+        // The snap to the circle is worked out from the answer's home and
+        // the circle's place, which are measured a moment after they appear
+        // on screen (the home each round, the circle when the screen opens).
+        // A quick drag on a slow phone can beat those measures: that drop is
+        // a miss, so the answer springs back and nothing is counted.
+        const landsInCircle =
+          isInDropArea && targetPosition !== null && buttonOrigin !== null;
+
         // If we're in the drop area and have a valid target position, snap to target
-        if (isInDropArea && targetPosition && buttonOrigin) {
+        if (landsInCircle) {
           // Calculate center points
           const targetCenterX =
             targetPosition.x + (targetPosition.width || BUTTON_SIZE) / 2;
@@ -554,10 +586,7 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
         }
 
         // Notify parent component
-        runOnJS(onDragEnd)(
-          { x: droppedX, y: droppedY },
-          isInDropArea && targetPosition !== null,
-        );
+        runOnJS(onDragEnd)({ x: droppedX, y: droppedY }, landsInCircle);
       }
     });
 
@@ -664,32 +693,6 @@ const DraggableAudioGame: React.FC = () => {
   const destinationContainerRef = useRef<ViewInstance>(null);
   const [destinationArea, setDestinationArea] = useState<Position | null>(null);
 
-  useEffect(() => {
-    const newGameSets = shuffleArray([
-      ...VOCABULARY_WORD_LIST_BY_LEVEL.LEVEL_1,
-    ]).map(
-      (word: string): GameSet => ({
-        correctAnswer: word,
-        options: generateMultipleChoiceOptions(
-          VOCABULARY_WORD_LIST_BY_LEVEL.LEVEL_1,
-          word,
-          3,
-        ),
-      }),
-    );
-    setGameSets(newGameSets);
-  }, []);
-
-  const advanceNextGame = useCallback(() => {
-    const nextIndex = (currentGameSetIndex + 1) % gameSets.length;
-    if (nextIndex === 0) {
-      // Reshuffle for the next loop
-      const newGameSets = shuffleArray([...gameSets]);
-      setGameSets(newGameSets);
-    }
-    setCurrentGameSetIndex(nextIndex);
-  }, [currentGameSetIndex, gameSets]);
-
   const currentGameSet = gameSets[currentGameSetIndex];
 
   // Measures the card on screen for the drop check. The same measure call,
@@ -745,48 +748,62 @@ const DraggableAudioGame: React.FC = () => {
     }, 100);
   }, []);
 
-  const shuffleCurrentOptions = useCallback(() => {
-    if (currentGameSet) {
-      const shuffled = shuffleArray([...currentGameSet.options]);
-      setShuffledOptions(shuffled);
-    }
-  }, [currentGameSet]);
-
-  const resetAllButtonPositions = useCallback(() => {
-    // Cancel any ongoing animations that might interfere
-    if (currentSound.current) {
-      releasePlayer(currentSound.current);
-      currentSound.current = null;
-    }
-
-    // First clear all states
-    setPlayingButtonId(null);
-    setIsCardActive(false);
-    setDisabledButtons([]);
-    setPlacedButtonId(null);
-    setIsCorrectAnswer(null);
-    setIsGameInteractionLocked(false);
-
-    // Schedule the next game setup after state updates have completed
-    setTimeout(() => {
-      // Get current game set and shuffle options
-      if (gameSets[currentGameSetIndex]) {
-        shuffleCurrentOptions();
-        // Force re-measurement after layout is updated with a longer delay
-        setTimeout(measureDropCircle, 300);
+  // Starts round `index` of `sets`: sets the rounds, the round, its newly
+  // shuffled answers and a clean state all at once, so React shows them in
+  // one render. The answers then mount once, in their final places, and
+  // nothing from the last round (a green or grey answer) shows for a
+  // moment. When these were set a render and a timer apart, a busy phone
+  // could let an answer measure its home before the reshuffle moved it, and
+  // a correct drop then landed beside the circle.
+  const startRound = useCallback(
+    (sets: GameSet[], index: number): void => {
+      // Stop the last round's sound
+      if (currentSound.current) {
+        releasePlayer(currentSound.current);
+        currentSound.current = null;
       }
-    }, 50);
-  }, [currentGameSetIndex, measureDropCircle, gameSets, shuffleCurrentOptions]);
 
-  useEffect(() => {
-    resetAllButtonPositions();
-  }, [currentGameSetIndex, resetAllButtonPositions]);
+      setGameSets(sets);
+      setCurrentGameSetIndex(index);
+      setShuffledOptions(shuffleArray([...sets[index].options]));
+      setPlayingButtonId(null);
+      setIsCardActive(false);
+      setDisabledButtons([]);
+      setPlacedButtonId(null);
+      setIsCorrectAnswer(null);
+      setIsGameInteractionLocked(false);
 
+      // Measure the circle again once the round is laid out
+      setTimeout(measureDropCircle, 300);
+    },
+    [measureDropCircle],
+  );
+
+  // The first round starts when the screen opens, with the words in a new
+  // order each time
   useEffect(() => {
-    if (gameSets.length > 0 && shuffledOptions.length === 0) {
-      shuffleCurrentOptions();
-    }
-  }, [shuffledOptions.length, gameSets, shuffleCurrentOptions]);
+    const newGameSets = shuffleArray([
+      ...VOCABULARY_WORD_LIST_BY_LEVEL.LEVEL_1,
+    ]).map(
+      (word: string): GameSet => ({
+        correctAnswer: word,
+        options: generateMultipleChoiceOptions(
+          VOCABULARY_WORD_LIST_BY_LEVEL.LEVEL_1,
+          word,
+          3,
+        ),
+      }),
+    );
+    startRound(newGameSets, 0);
+  }, [startRound]);
+
+  const advanceNextGame = useCallback(() => {
+    const nextIndex = (currentGameSetIndex + 1) % gameSets.length;
+    // Reshuffle for the next loop
+    const nextGameSets =
+      nextIndex === 0 ? shuffleArray([...gameSets]) : gameSets;
+    startRound(nextGameSets, nextIndex);
+  }, [currentGameSetIndex, gameSets, startRound]);
 
   // Current game data
   const Svg = useMemo(() => {
@@ -971,13 +988,7 @@ const DraggableAudioGame: React.FC = () => {
         if (isCorrect) {
           // Slight delay to show the correct feedback
           setTimeout(() => {
-            // Stop any ongoing animations or sounds
-            if (currentSound.current) {
-              releasePlayer(currentSound.current);
-              currentSound.current = null;
-            }
-            setPlayingButtonId(null);
-            // Game lock will be released by resetAllButtonPositions when game set changes
+            // Stops the sound and releases the game lock too
             advanceNextGame();
           }, 1500); // Wait 1.5 seconds before advancing
         } else {
@@ -1067,6 +1078,10 @@ const DraggableAudioGame: React.FC = () => {
       <View style={styles.buttonPool}>
         {availableButtons.map((item: ButtonItem, index: number) => (
           <DraggableButton
+            // The round is part of the key, and the next round always has
+            // another index, so every answer mounts fresh each round and
+            // measures its home in its new place. With the word alone as the
+            // key, a word from the last round would keep its old home.
             key={`${item.id}-${currentGameSetIndex}`}
             item={item}
             onAudioPlay={() =>
