@@ -572,6 +572,10 @@ const Screen = () => {
         onCorrectAnswer={onCorrectAnswer}
         // The last letter hands over at once: the reveal runs its own hold
         correctAnswerDelayMs={isLastLetter ? 0 : undefined}
+        // A letter sound still playing at the last drop runs on through the
+        // hold, so the word doesn't end on a cut-off sound. It stops as the
+        // card flips, so the sound doesn't play over the picture.
+        shouldStopSound={revealPhase === "showingPicture"}
         sectionColorTheme={sectionColor}
       />
     );
