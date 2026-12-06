@@ -1,7 +1,12 @@
-import LowercaseLetter from "assets/alphabet/animation/pencil";
-import UppercaseLetter from "assets/alphabet/animation/pencil";
+import pencilMap from "assets/alphabet/animation/pencil-map";
 import React, { forwardRef, useImperativeHandle, useRef } from "react";
 import { View } from "react-native";
+
+import {
+  getLetterPage,
+  SVGatorLetter,
+  type SVGatorLetterRef,
+} from "./svgator-letter";
 
 type AnimatedLetterComponentProps = {
   name: string;
@@ -15,21 +20,15 @@ type AnimatedLetterComponentRef = {
   animateUppercase: () => void;
 };
 
-interface LetterRef {
-  play?: () => void;
-}
-
 const AnimatedLetterComponent = forwardRef<
   AnimatedLetterComponentRef,
   AnimatedLetterComponentProps
 >(({ name, onAnimationComplete, onAnimationStart }, ref) => {
-  const lowercaseRef = useRef<LetterRef>(null);
-  const uppercaseRef = useRef<LetterRef>(null);
-
-  console.log({ name });
+  const lowercaseRef = useRef<SVGatorLetterRef>(null);
+  const uppercaseRef = useRef<SVGatorLetterRef>(null);
 
   const animateLowercase = () => {
-    if (lowercaseRef.current && lowercaseRef.current.play) {
+    if (lowercaseRef.current) {
       // !isAnimating &&
       onAnimationStart();
       lowercaseRef.current.play();
@@ -37,7 +36,7 @@ const AnimatedLetterComponent = forwardRef<
   };
 
   const animateUppercase = () => {
-    if (uppercaseRef.current && uppercaseRef.current.play) {
+    if (uppercaseRef.current) {
       // !isAnimating &&
       onAnimationStart();
       uppercaseRef.current.play();
@@ -57,32 +56,34 @@ const AnimatedLetterComponent = forwardRef<
     onAnimationComplete(name.toUpperCase());
   };
 
-  const lowerCaseLetterSvgProps = {
-    onAnimationComplete: handleLowercaseComplete,
-    letter: "lowercase_" + name + "_pencil",
-  };
-  const uppercaseCaseLetterSvgProps = {
-    onAnimationComplete: handleUppercaseComplete,
-    letter: "uppercase_" + name + "_pencil",
-  };
-
-  const renderLowercaseLetter = () => {
-    return <LowercaseLetter ref={lowercaseRef} {...lowerCaseLetterSvgProps} />;
-  };
-
-  const renderUppercaseLetter = () => {
-    return (
-      <UppercaseLetter ref={uppercaseRef} {...uppercaseCaseLetterSvgProps} />
-    );
-  };
+  const lowercasePage = getLetterPage(
+    pencilMap,
+    `lowercase_${name.toLowerCase()}_pencil`,
+  );
+  const uppercasePage = getLetterPage(
+    pencilMap,
+    `uppercase_${name.toLowerCase()}_pencil`,
+  );
 
   return (
     <View className="z-100 absolute flex size-full flex-row justify-around border-purple-500">
       <View className="mb-16 flex w-[128px] items-center justify-center">
-        {renderUppercaseLetter()}
+        {uppercasePage !== undefined && (
+          <SVGatorLetter
+            ref={uppercaseRef}
+            html={uppercasePage}
+            onAnimationComplete={handleUppercaseComplete}
+          />
+        )}
       </View>
       <View className="mb-16 flex w-[132px] items-center justify-center">
-        {renderLowercaseLetter()}
+        {lowercasePage !== undefined && (
+          <SVGatorLetter
+            ref={lowercaseRef}
+            html={lowercasePage}
+            onAnimationComplete={handleLowercaseComplete}
+          />
+        )}
       </View>
     </View>
   );
