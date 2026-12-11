@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { requireHomeScreenAudioByScreenName } from "@/assets/guidance-audio/audio-sources";
 import WELCOME_VIDEO_BANNER from "@/assets/home/svg/welcome-video.svg";
 import { APP_COLORS, LESSONS } from "@/constants/routes";
+import { stopAudioAndNavigate } from "@/core/store/audio";
 import { useUser } from "@/core/store/user";
 import LanguageSelectionScreen from "@/ui/components/language-select-screen";
 import { CheckIcon } from "@/ui/icons";
@@ -52,7 +53,8 @@ const HomeHeader = () => {
         onPress={() => {
           // Open the language screen on top of Home. The saved language stays
           // until a new one is confirmed there, so going back keeps it.
-          router.push("/language");
+          // Stop a Home speaker's sound at the tap, not after that screen has drawn
+          stopAudioAndNavigate(() => router.push("/language"));
         }}
       >
         <View style={{ paddingLeft: 25 }}>
@@ -65,7 +67,8 @@ const HomeHeader = () => {
       </Pressable>
       <Pressable
         onPress={() => {
-          router.push("/(videos)/welcome");
+          // Stop a Home speaker's sound at the tap, not after the video has drawn
+          stopAudioAndNavigate(() => router.push("/(videos)/welcome"));
         }}
       >
         <View style={homeStyles.welcomeVideoBannerContainer}>
@@ -148,7 +151,8 @@ const Home = () => {
         {/* Lesson Banner */}
         <Pressable
           onPress={() => {
-            router.push(item.path as never);
+            // Stop a Home speaker's sound at the tap, not after the lesson has drawn
+            stopAudioAndNavigate(() => router.push(item.path as never));
           }}
         >
           <item.svg width={LEVEL_WIDTH} height={LEVEL_HEIGHT} />

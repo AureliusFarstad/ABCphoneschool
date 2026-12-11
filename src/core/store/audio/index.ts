@@ -121,3 +121,20 @@ export const audioStoreActions = {
     useAudioStoreBase.getState().registerSound(sound, onStop),
   clearCurrentSound: () => useAudioStoreBase.getState().clearCurrentSound(),
 };
+
+/**
+ * For taps that leave a screen: stops the current sound, then calls
+ * `navigate` (e.g. `() => router.push(...)`).
+ *
+ * NavigationAudioHandler (app/_layout.tsx) also stops audio on every route
+ * change, but only after the next screen has drawn, so the old sound would
+ * play on after the tap for as long as that takes (up to about half a second
+ * when opening a lesson from Home). Stopping here ends it at the tap instead.
+ *
+ * The stop is not awaited, so navigation never waits for it. It needs no
+ * await anyway: stopAllAudio() finishes its work before it returns.
+ */
+export const stopAudioAndNavigate = (navigate: () => void) => {
+  audioStoreActions.stopAllAudio();
+  navigate();
+};

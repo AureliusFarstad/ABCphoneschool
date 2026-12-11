@@ -14,6 +14,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { APP_COLORS } from "@/constants/routes";
+import { stopAudioAndNavigate } from "@/core/store/audio";
 import LetterCaseSwitch from "@/ui/components/global-letter-casing-switch";
 import type { ButtonColorProps } from "@/ui/icons/circular/color-scheme";
 import { EmptyHeadButton } from "@/ui/icons/circular/empty-head-button";
@@ -260,7 +261,8 @@ const GuidanceAudioHeader = ({
   activateInitialGuidancePulse,
 }: HeaderProps) => {
   const navigateToHome = useCallback(() => {
-    router.dismissTo("/");
+    // Stop the lesson's sound at the tap, not after Home has drawn
+    stopAudioAndNavigate(() => router.dismissTo("/"));
   }, []);
 
   console.log(title);
