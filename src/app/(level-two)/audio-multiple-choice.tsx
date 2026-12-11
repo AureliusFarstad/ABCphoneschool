@@ -177,6 +177,10 @@ const generatedGameSets: GameSet[] = BLENDING_WORD_LIST_BY_LEVEL.LEVEL_1.map(
 const BUTTON_SIZE: number = 80;
 const FLASHCARD_HEIGHT: number = 350;
 const DRAG_DELAY_MS: number = 100;
+// Longest still press that counts as a tap on an audio button (a press that
+// moves is a drag). Learners are adults who may not be used to touchscreens,
+// and often press slowly or firmly, so allow more time than a quick tap.
+const MAX_TAP_HOLD_MS: number = 500;
 const INCORRECT_FEEDBACK_DURATION_MS: number = 2000;
 const SPRING_CONFIG: { damping: number; stiffness: number } = {
   damping: 15,
@@ -486,11 +490,13 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
   // Define tap gesture
   const tapGesture = Gesture.Tap()
     .onStart(() => {
-      if (!isDragging.value && !disabled && !isLockedByGame && !isPlaying) {
+      // No isPlaying check: tapping a button again while its sound plays
+      // restarts the sound, because playAudio stops the old clip first
+      if (!isDragging.value && !disabled && !isLockedByGame) {
         runOnJS(onAudioPlay)();
       }
     })
-    .maxDuration(250)
+    .maxDuration(MAX_TAP_HOLD_MS)
     .enabled(!disabled && !isLockedByGame);
 
   // Define drag gesture
@@ -765,17 +771,22 @@ const DraggableAudioGame: React.FC = () => {
     async (audioFile: any, buttonId: string): Promise<void> => {
       console.log("Playing audio for button:", buttonId);
 
+      // Let go of this component's previous clip before stopping it, so its
+      // onStop below leaves the ring alone. Otherwise a restart (the same
+      // button tapped again) turns the ring off for a moment.
+      const previousSound = currentSound.current;
+      currentSound.current = null;
+
       // Stop any currently playing audio globally
       await audioStoreActions.stopAllAudio();
 
       // Stop any currently playing audio from this component
-      if (currentSound.current) {
+      if (previousSound) {
         try {
-          releasePlayer(currentSound.current);
+          releasePlayer(previousSound);
         } catch (e) {
           // Ignore error cleaning up previous sound
         }
-        currentSound.current = null;
       }
       // Explicitly clear playingButtonId before setting new one
       setPlayingButtonId(null);
@@ -834,10 +845,10 @@ const DraggableAudioGame: React.FC = () => {
           if (isHandled) return;
           isHandled = true;
 
+          // A clip playAudio has let go of no longer owns the ring
+          if (currentSound.current !== sound) return;
+          currentSound.current = null;
           setPlayingButtonId((prevId) => (prevId === buttonId ? null : prevId));
-          if (currentSound.current === sound) {
-            currentSound.current = null;
-          }
         });
 
         // Add a safety timeout

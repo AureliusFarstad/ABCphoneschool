@@ -81,6 +81,10 @@ const IS_SMALL_SCREEN = screenHeight < SMALL_SCREEN_THRESHOLD;
 
 const BUTTON_SIZE = IS_SMALL_SCREEN ? 60 : 80;
 const DRAG_DELAY_MS = 100;
+// Longest still press that counts as a tap on an audio button (a press that
+// moves is a drag). Learners are adults who may not be used to touchscreens,
+// and often press slowly or firmly, so allow more time than a quick tap.
+const MAX_TAP_HOLD_MS = 500;
 const INCORRECT_FEEDBACK_DURATION_MS = 2000;
 // How long a correctly placed letter stays on screen before onCorrectAnswer is called
 const CORRECT_ANSWER_DELAY_MS = 1500;
@@ -400,11 +404,13 @@ const DraggableButton: React.FC<DraggableButtonProps> = ({
   // Gesture handling
   const tapGesture = Gesture.Tap()
     .onStart(() => {
-      if (!isDragging.value && !disabled && !isLockedByGame && !isPlaying) {
+      // No isPlaying check: tapping a button again while its sound plays
+      // restarts the sound, because playAudio stops the old clip first
+      if (!isDragging.value && !disabled && !isLockedByGame) {
         runOnJS(onAudioPlay)();
       }
     })
-    .maxDuration(250)
+    .maxDuration(MAX_TAP_HOLD_MS)
     .enabled(!disabled && !isLockedByGame);
 
   const dragGesture = Gesture.Pan()
@@ -882,17 +888,22 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
   // Audio playback function
   const playAudio = useCallback(
     async (audioFile: any, buttonId: string): Promise<void> => {
+      // Let go of this component's previous clip before stopping it, so its
+      // onStop below leaves the ring alone. Otherwise a restart (the same
+      // button tapped again) turns the ring off for a moment.
+      const previousSound = currentSound.current;
+      currentSound.current = null;
+
       // Stop any currently playing audio globally
       await audioStoreActions.stopAllAudio();
 
       // Stop any currently playing audio from this component
-      if (currentSound.current) {
+      if (previousSound) {
         try {
-          releasePlayer(currentSound.current);
+          releasePlayer(previousSound);
         } catch (e) {
           // Ignore error cleaning up previous sound
         }
-        currentSound.current = null;
       }
 
       // Set this button as the playing one
@@ -945,10 +956,10 @@ const SpellingMultipleChoice: React.FC<AudioMultipleChoiceProps> = ({
           if (isHandled) return;
           isHandled = true;
 
+          // A clip playAudio has let go of no longer owns the ring
+          if (currentSound.current !== sound) return;
+          currentSound.current = null;
           setPlayingButtonId((prevId) => (prevId === buttonId ? null : prevId));
-          if (currentSound.current === sound) {
-            currentSound.current = null;
-          }
         });
 
         // Add a safety timeout
