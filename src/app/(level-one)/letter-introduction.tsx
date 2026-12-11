@@ -1,6 +1,6 @@
 import clsx from "clsx";
-import React, { useEffect, useRef, useState } from "react";
-import { Alert, TouchableOpacity } from "react-native";
+import React, { useRef, useState } from "react";
+import { TouchableOpacity } from "react-native";
 import Svg, { Line } from "react-native-svg";
 
 import { APP_COLORS } from "@/constants/routes";
@@ -192,16 +192,6 @@ const LetterIntroduction = () => {
       console.log("animation completed");
     }
   };
-
-  useEffect(() => {
-    const isCompleted = activitiesInCurrentSection.every((activity) => {
-      if (!activity.progress) return false;
-      return Object.values(activity.progress).every((count) => count >= 1);
-    });
-    if (isCompleted) {
-      Alert.alert("Done");
-    }
-  }, [activitiesInCurrentSection, levels]);
 
   return (
     <SafeAreaView
